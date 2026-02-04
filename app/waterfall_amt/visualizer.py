@@ -1,0 +1,492 @@
+"""Waterfall MIDI visualizer (pygame).
+
+This is based on your 1.0 waterfall renderer, with small adjustments:
+- Import paths are local (no sys.path hacks)
+- Exposed as a function: `run_visualizer(...)`
+- Supports `note_offset` to fix any pitch mapping quirks
+- Optional `auto_quit_on_end` when playing from a MIDI file
+- Stronger visual mapping for velocity:
+    * color already maps velocity
+    * speed_multiplier slightly depends on velocity
+    * particle count depends on velocity
+
+The visualizer expects standard MIDI note_on/note_off messages with velocity.
+"""
+
+from __future__ import annotations
+
+import colorsys
+import math
+import random
+import time
+from collections import defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+from typing import DefaultDict, Dict, List, Optional, Tuple
+
+import pygame
+
+from .midi_listener import MidiListener, list_inputs, list_outputs
+
+
+# -----------------------------
+# Visual constants
+# -----------------------------
+
+SCREEN_W = 1200
+SCREEN_H = 720
+FPS = 60
+
+KEYBOARD_HEIGHT = 160
+WATERFALL_HEIGHT = SCREEN_H - KEYBOARD_HEIGHT
+
+NOTE_MIN = 21  # A0
+NOTE_MAX = 108  # C8
+
+WHITE_PCS = {0, 2, 4, 5, 7, 9, 11}
+BLACK_PCS = {1, 3, 6, 8, 10}
+
+BASE_SPEED = 220.0  # pixels per second
+FLASH_DURATION = 0.18  # seconds
+NOTE_ALPHA = 255
+
+
+def velocity_to_color(velocity: int) -> Tuple[int, int, int]:
+    """Map velocity (0..127) to a pleasant color ramp (cool -> warm)."""
+    ratio = max(0.0, min(1.0, velocity / 127.0))
+    ratio = ratio**0.85
+    stops = [
+        (0.0, (200.0, 0.65, 0.80)),
+        (0.25, (185.0, 0.72, 0.88)),
+        (0.5, (155.0, 0.80, 0.95)),
+        (0.6, (95.0, 0.86, 0.98)),
+        (1.0, (20.0, 0.92, 1.00)),
+    ]
+
+    for i in range(len(stops) - 1):
+        p0, c0 = stops[i]
+        p1, c1 = stops[i + 1]
+        if ratio <= p1:
+            t = 0.0 if p1 == p0 else (ratio - p0) / (p1 - p0)
+            h = c0[0] + (c1[0] - c0[0]) * t
+            s = c0[1] + (c1[1] - c0[1]) * t
+            v = c0[2] + (c1[2] - c0[2]) * t
+            r, g, b = colorsys.hsv_to_rgb(h / 360.0, s, v)
+            return int(r * 255), int(g * 255), int(b * 255)
+
+    h, s, v = stops[-1][1]
+    r, g, b = colorsys.hsv_to_rgb(h / 360.0, s, v)
+    return int(r * 255), int(g * 255), int(b * 255)
+
+
+def adjust_color(color: Tuple[int, int, int], factor: float) -> Tuple[int, int, int]:
+    """Adjust RGB brightness."""
+    r, g, b = color
+    return (
+        max(0, min(255, int(r * factor))),
+        max(0, min(255, int(g * factor))),
+        max(0, min(255, int(b * factor))),
+    )
+
+
+def build_keyboard_layout(
+    screen_w: int, keyboard_y: int, keyboard_height: int
+) -> Dict[str, object]:
+    """Build keyboard + lanes layout."""
+    white_count = sum(1 for note in range(NOTE_MIN, NOTE_MAX + 1) if note % 12 in WHITE_PCS)
+    white_w = screen_w / white_count
+    black_w = white_w * 0.62
+    black_h = keyboard_height * 0.62
+    lane_w = white_w * 0.45
+
+    white_keys: List[Tuple[int, pygame.Rect]] = []
+    black_keys: List[Tuple[int, pygame.Rect]] = []
+    white_rects: Dict[int, pygame.Rect] = {}
+    black_rects: Dict[int, pygame.Rect] = {}
+    note_to_lane: Dict[int, Tuple[float, float, bool]] = {}
+
+    white_index = 0
+    for note in range(NOTE_MIN, NOTE_MAX + 1):
+        pc = note % 12
+        if pc in WHITE_PCS:
+            x = white_index * white_w
+            rect = pygame.Rect(int(x), keyboard_y, int(white_w) + 1, keyboard_height)
+            white_keys.append((note, rect))
+            white_rects[note] = rect
+            white_index += 1
+
+    for note in range(NOTE_MIN, NOTE_MAX + 1):
+        if note % 12 not in BLACK_PCS:
+            continue
+        prev_rect = white_rects.get(note - 1)
+        next_rect = white_rects.get(note + 1)
+        if not prev_rect or not next_rect:
+            continue
+        center_x = (prev_rect.centerx + next_rect.centerx) / 2
+        x = center_x - black_w / 2
+        rect = pygame.Rect(int(x), keyboard_y, int(black_w), int(black_h))
+        black_keys.append((note, rect))
+        black_rects[note] = rect
+
+    for note in range(NOTE_MIN, NOTE_MAX + 1):
+        rect = white_rects.get(note) or black_rects.get(note)
+        if not rect:
+            continue
+        lane_x = rect.centerx - lane_w / 2
+        note_to_lane[note] = (lane_x, lane_w, note % 12 in BLACK_PCS)
+
+    return {
+        "white_keys": white_keys,
+        "black_keys": black_keys,
+        "note_to_lane": note_to_lane,
+        "white_w": white_w,
+        "black_w": black_w,
+        "black_h": black_h,
+        "lane_w": lane_w,
+    }
+
+
+@dataclass
+class VisualNote:
+    note: int
+    velocity: int
+    x: float
+    width: float
+    color: Tuple[int, int, int]
+    speed_multiplier: float
+    y: float = float(WATERFALL_HEIGHT)
+    height: float = 0.0
+    active: bool = True
+
+    def release(self) -> None:
+        self.active = False
+
+    def update(self, dt: float, base_speed: float) -> None:
+        delta = base_speed * self.speed_multiplier * dt
+        self.y -= delta
+        if self.active:
+            self.height += delta
+
+    def alpha(self) -> int:
+        return NOTE_ALPHA
+
+
+@dataclass
+class Particle:
+    x: float
+    y: float
+    color: Tuple[int, int, int]
+    vx: float
+    vy: float
+    max_life: float
+    size: float
+    life: float = 0.0
+
+
+def emit_particles(
+    particles: List[Particle], x: float, y: float, color: Tuple[int, int, int], count: int
+) -> None:
+    for _ in range(count):
+        angle = random.uniform(-120, -60)
+        speed = random.uniform(90, 180)
+        rad = math.radians(angle)
+        vx = speed * random.uniform(0.85, 1.1) * (math.cos(rad))
+        vy = speed * random.uniform(0.85, 1.1) * (math.sin(rad))
+        max_life = random.uniform(0.35, 0.6)
+        size = random.uniform(1.6, 3.6)
+        particles.append(Particle(x=x, y=y, color=color, vx=vx, vy=vy, max_life=max_life, size=size))
+
+
+def update_particles(particles: List[Particle], dt: float) -> None:
+    for p in list(particles):
+        p.life += dt
+        if p.life >= p.max_life:
+            particles.remove(p)
+            continue
+        p.x += p.vx * dt
+        p.y += p.vy * dt
+        p.vy += 260 * dt
+
+
+def draw_particles(screen: pygame.Surface, particles: List[Particle]) -> None:
+    for p in particles:
+        t = 1.0 - p.life / p.max_life
+        alpha = int(200 * t)
+        size = max(1, int(p.size * (0.6 + 0.6 * t)))
+        surf = pygame.Surface((size * 2, size * 2), pygame.SRCALPHA)
+        pygame.draw.circle(surf, (*p.color, alpha), (size, size), size)
+        screen.blit(surf, (p.x - size, p.y - size))
+
+
+def draw_gradient_note(screen: pygame.Surface, note: VisualNote, alpha: int) -> None:
+    if note.height <= 1:
+        return
+
+    rect = pygame.Rect(int(note.x), int(note.y), int(note.width) + 1, int(note.height))
+    if rect.top > WATERFALL_HEIGHT or rect.bottom < 0:
+        return
+
+    radius = max(3, int(min(rect.width, rect.height) * 0.18))
+    surf = pygame.Surface((rect.width, rect.height), pygame.SRCALPHA)
+
+    top_color = adjust_color(note.color, 1.12)
+    mid_color = adjust_color(note.color, 0.98)
+    bottom_color = adjust_color(note.color, 0.85)
+
+    top_h = max(2, int(rect.height * 0.3))
+    mid_h = max(2, int(rect.height * 0.4))
+    bot_h = rect.height - top_h - mid_h
+
+    pygame.draw.rect(surf, (*top_color, alpha), pygame.Rect(0, 0, rect.width, top_h), border_radius=radius)
+    pygame.draw.rect(surf, (*mid_color, alpha), pygame.Rect(0, top_h, rect.width, mid_h))
+    pygame.draw.rect(
+        surf,
+        (*bottom_color, alpha),
+        pygame.Rect(0, top_h + mid_h, rect.width, bot_h),
+        border_radius=radius,
+    )
+
+    gloss_h = max(2, int(rect.height * 0.18))
+    gloss_alpha = min(200, int(alpha * 0.55))
+    pygame.draw.rect(
+        surf,
+        (255, 255, 255, gloss_alpha),
+        pygame.Rect(int(rect.width * 0.08), int(rect.height * 0.06), int(rect.width * 0.84), gloss_h),
+        border_radius=max(2, int(radius * 0.7)),
+    )
+
+    inner_color = (*adjust_color(note.color, 1.18), min(220, alpha))
+    outer_color = (*adjust_color(note.color, 0.75), min(255, alpha))
+    pygame.draw.rect(
+        surf,
+        inner_color,
+        pygame.Rect(1, 1, rect.width - 2, rect.height - 2),
+        width=1,
+        border_radius=max(2, radius - 1),
+    )
+    pygame.draw.rect(surf, outer_color, pygame.Rect(0, 0, rect.width, rect.height), width=1, border_radius=radius)
+
+    screen.blit(surf, rect.topleft)
+
+
+def draw_background(screen: pygame.Surface) -> None:
+    screen.fill((12, 14, 16))
+    for y in range(0, WATERFALL_HEIGHT, 40):
+        pygame.draw.line(screen, (24, 26, 30), (0, y), (SCREEN_W, y))
+
+
+def draw_key_flash(screen: pygame.Surface, rect: pygame.Rect, color: Tuple[int, int, int], strength: float) -> None:
+    radius = int(max(6, rect.width * (0.6 + 0.4 * strength)))
+    surf = pygame.Surface((radius * 2, radius * 2), pygame.SRCALPHA)
+    alpha = int(140 * strength)
+    pygame.draw.circle(surf, (*color, alpha), (radius, radius), radius)
+    screen.blit(surf, (rect.centerx - radius, rect.centery - radius))
+
+
+def draw_keyboard(
+    screen: pygame.Surface,
+    layout: Dict[str, object],
+    key_states: Dict[int, Tuple[int, int, int]],
+    key_flashes: Dict[int, float],
+    now: float,
+) -> None:
+    for note, rect in layout["white_keys"]:  # type: ignore[index]
+        color = (245, 245, 245)
+        if note in key_states:
+            color = adjust_color(key_states[note], 1.1)
+        pygame.draw.rect(screen, color, rect)
+        pygame.draw.rect(screen, (40, 40, 40), rect, 1)
+
+        flash_time = key_flashes.get(note)
+        if flash_time is not None:
+            strength = max(0.0, 1.0 - (now - flash_time) / FLASH_DURATION)
+            if strength > 0:
+                draw_key_flash(screen, rect, key_states.get(note, color), strength)
+
+    for note, rect in layout["black_keys"]:  # type: ignore[index]
+        color = (18, 18, 18)
+        if note in key_states:
+            color = adjust_color(key_states[note], 0.8)
+        pygame.draw.rect(screen, color, rect)
+
+        flash_time = key_flashes.get(note)
+        if flash_time is not None:
+            strength = max(0.0, 1.0 - (now - flash_time) / FLASH_DURATION)
+            if strength > 0:
+                draw_key_flash(screen, rect, key_states.get(note, color), strength)
+
+
+def handle_midi_messages(
+    messages,
+    layout: Dict[str, object],
+    visual_notes: List[VisualNote],
+    active_notes: DefaultDict[int, List[VisualNote]],
+    key_states: Dict[int, Tuple[int, int, int]],
+    key_flashes: Dict[int, float],
+    particles: List[Particle],
+    now: float,
+    note_offset: int,
+) -> None:
+    """Convert MIDI messages to visual objects."""
+    note_to_lane = layout["note_to_lane"]  # type: ignore[index]
+
+    for msg in messages:
+        if msg.type == "note_on" and msg.velocity > 0:
+            display_note = msg.note + note_offset
+            lane = note_to_lane.get(display_note)
+            if lane is None:
+                continue
+
+            x, width, _ = lane
+            color = velocity_to_color(int(msg.velocity))
+
+            # velocity -> speed multiplier (subtle but noticeable)
+            r = max(0.0, min(1.0, msg.velocity / 127.0))
+            speed_multiplier = 0.90 + 0.35 * (r ** 0.6)
+
+            visual = VisualNote(
+                note=display_note,
+                velocity=int(msg.velocity),
+                x=float(x),
+                width=float(width),
+                color=color,
+                speed_multiplier=speed_multiplier,
+            )
+            visual_notes.append(visual)
+            active_notes[display_note].append(visual)
+            key_states[display_note] = color
+            key_flashes[display_note] = now
+
+            lane_center = float(x) + float(width) * 0.5
+            # More velocity -> more particles
+            particle_count = int(8 + 22 * (r ** 0.7))
+            emit_particles(particles, lane_center, WATERFALL_HEIGHT - 2, color, count=particle_count)
+
+        elif msg.type in ("note_off", "note_on"):
+            if msg.type == "note_on" and msg.velocity > 0:
+                continue
+
+            display_note = msg.note + note_offset
+            if display_note not in active_notes or not active_notes[display_note]:
+                continue
+            visual = active_notes[display_note].pop()
+            visual.release()
+
+            if not active_notes[display_note]:
+                active_notes.pop(display_note, None)
+                key_states.pop(display_note, None)
+
+
+def run_visualizer(
+    midi_file: Optional[Path] = None,
+    midi_port: Optional[str] = None,
+    midi_out_port: Optional[str] = None,
+    sf2_soundfont: Optional[str] = None,
+    audio_file: Optional[Path] = None,
+    note_offset: int = 0,
+    auto_quit_on_end: bool = False,
+) -> None:
+    """Run the pygame visualizer.
+
+    Args:
+        midi_file: .mid file path to play.
+        midi_port: MIDI input port name for realtime mode.
+        midi_out_port: optional MIDI output port name to send events for sound.
+        audio_file: optional audio file to play alongside the MIDI visuals.
+        note_offset: add this semitone offset to displayed note (debug/compat).
+        auto_quit_on_end: if True and playing a MIDI file, auto-exit when file ends.
+    """
+
+    if midi_file is None and midi_port is None:
+        raise ValueError("Provide either midi_file or midi_port")
+
+    pygame.init()
+    screen = pygame.display.set_mode((SCREEN_W, SCREEN_H))
+    pygame.display.set_caption("Waterfall AMT 2.0")
+    clock = pygame.time.Clock()
+
+    listener = MidiListener(
+        port_name=midi_port,
+        midi_file=str(midi_file) if midi_file else None,
+        midi_out_port=midi_out_port,
+        sf2_soundfont=sf2_soundfont,
+    )
+    layout = build_keyboard_layout(SCREEN_W, WATERFALL_HEIGHT, KEYBOARD_HEIGHT)
+
+    visual_notes: List[VisualNote] = []
+    particles: List[Particle] = []
+    active_notes: DefaultDict[int, List[VisualNote]] = defaultdict(list)
+    key_states: Dict[int, Tuple[int, int, int]] = {}
+    key_flashes: Dict[int, float] = {}
+
+    if audio_file is not None:
+        try:
+            pygame.mixer.init()
+            pygame.mixer.music.load(str(audio_file))
+            pygame.mixer.music.set_volume(0.9)
+            pygame.mixer.music.play()
+        except Exception as e:
+            print(f"[Visualizer] WARNING: failed to play audio '{audio_file}': {e}")
+
+    running = True
+    while running:
+        dt = clock.tick(FPS) / 1000.0
+        now = time.time()
+
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+
+        messages = listener.poll()
+        handle_midi_messages(
+            messages,
+            layout,
+            visual_notes,
+            active_notes,
+            key_states,
+            key_flashes,
+            particles,
+            now,
+            note_offset=note_offset,
+        )
+
+        # clear expired flashes
+        for note, t in list(key_flashes.items()):
+            if now - t > FLASH_DURATION:
+                key_flashes.pop(note, None)
+
+        # update notes
+        for n in list(visual_notes):
+            n.update(dt, BASE_SPEED)
+            if n.y + n.height < 0:
+                visual_notes.remove(n)
+
+        update_particles(particles, dt)
+
+        # draw
+        draw_background(screen)
+        for n in visual_notes:
+            alpha = n.alpha()
+            if alpha > 0:
+                draw_gradient_note(screen, n, alpha)
+
+        draw_particles(screen, particles)
+        draw_keyboard(screen, layout, key_states, key_flashes, now)
+        pygame.display.flip()
+
+        if auto_quit_on_end and listener.is_done() and not visual_notes:
+            running = False
+
+    listener.close()
+    if pygame.mixer.get_init():
+        pygame.mixer.music.stop()
+        pygame.mixer.quit()
+    pygame.quit()
+
+
+def list_midi_ports() -> List[str]:
+    return list_inputs()
+
+
+def list_midi_outputs() -> List[str]:
+    return list_outputs()
