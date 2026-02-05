@@ -16,6 +16,7 @@ The visualizer expects standard MIDI note_on/note_off messages with velocity.
 from __future__ import annotations
 
 import colorsys
+import sys
 import math
 import random
 import os
@@ -54,17 +55,53 @@ FLASH_DURATION = 0.18  # seconds
 NOTE_ALPHA = 255
 
 
-def velocity_to_color(velocity: int) -> Tuple[int, int, int]:
-    """Map velocity (0..127) to a pleasant color ramp (cool -> warm)."""
+# -----------------------------
+# Themes
+# -----------------------------
+
+def get_theme_color(velocity: int, theme_name: str = 'classic') -> Tuple[int, int, int]:
+    """Map velocity (0..127) to color based on theme."""
     ratio = max(0.0, min(1.0, velocity / 127.0))
     ratio = ratio**0.85
-    stops = [
-        (0.0, (200.0, 0.65, 0.80)),
-        (0.25, (185.0, 0.72, 0.88)),
-        (0.5, (155.0, 0.80, 0.95)),
-        (0.6, (95.0, 0.86, 0.98)),
-        (1.0, (20.0, 0.92, 1.00)),
-    ]
+
+    stops = []
+    if theme_name == 'fire':
+        # Dark Red -> Red -> Orange -> Yellow -> White
+        stops = [
+            (0.0, (0, 0.9, 0.4)),    # Dark Red
+            (0.4, (0, 0.9, 0.8)),    # Red
+            (0.7, (30, 0.9, 1.0)),   # Orange
+            (1.0, (60, 0.2, 1.0)),   # Yellow/White
+        ]
+    elif theme_name == 'ice':
+        # Dark Blue -> Cyan -> White
+        stops = [
+            (0.0, (240, 0.9, 0.4)),  # Dark Blue
+            (0.5, (190, 0.8, 0.9)),  # Cyan
+            (1.0, (180, 0.1, 1.0)),  # White
+        ]
+    elif theme_name == 'nature':
+        # Dark Green -> Green -> Lime -> Yellow
+        stops = [
+            (0.0, (120, 0.9, 0.3)),  # Dark Green
+            (0.6, (100, 0.8, 0.8)),  # Green
+            (1.0, (60, 0.6, 1.0)),   # Yellowish
+        ]
+    elif theme_name == 'pink':
+        # Purple -> Pink -> White
+        stops = [
+            (0.0, (280, 0.9, 0.4)),
+            (0.6, (320, 0.7, 0.9)),
+            (1.0, (300, 0.1, 1.0)),
+        ]
+    else: # classic
+        stops = [
+            (0.0, (200.0, 0.65, 0.80)),
+            (0.25, (185.0, 0.72, 0.88)),
+            (0.5, (155.0, 0.80, 0.95)),
+            (0.6, (95.0, 0.86, 0.98)),
+            (1.0, (20.0, 0.92, 1.00)),
+        ]
 
     for i in range(len(stops) - 1):
         p0, c0 = stops[i]
@@ -329,6 +366,7 @@ def handle_midi_messages(
     particles: List[Particle],
     now: float,
     note_offset: int,
+    theme: str = 'classic',
 ) -> None:
     """Convert MIDI messages to visual objects."""
     note_to_lane = layout["note_to_lane"]  # type: ignore[index]
@@ -341,7 +379,7 @@ def handle_midi_messages(
                 continue
 
             x, width, _ = lane
-            color = velocity_to_color(int(msg.velocity))
+            color = get_theme_color(int(msg.velocity), theme)
 
             # velocity -> speed multiplier (subtle but noticeable)
             r = max(0.0, min(1.0, msg.velocity / 127.0))
@@ -389,6 +427,9 @@ def run_visualizer(
     note_offset: int = 0,
     auto_quit_on_end: bool = False,
     save_video: Optional[str] = None,
+    theme: str = 'classic',
+    speed: float = 1.0,
+    min_duration: float = 0.0,
 ) -> None:
     """Run the pygame visualizer.
 
@@ -396,10 +437,14 @@ def run_visualizer(
         midi_file: .mid file path to play.
         midi_port: MIDI input port name for realtime mode.
         midi_out_port: optional MIDI output port name to send events for sound.
+        sf2_soundfont: Path to SoundFont file.
         audio_file: optional audio file to play alongside the MIDI visuals.
         note_offset: add this semitone offset to displayed note (debug/compat).
         auto_quit_on_end: if True and playing a MIDI file, auto-exit when file ends.
         save_video: optional path to export mp4 video (offline rendering).
+        theme: Color theme name ('classic', 'fire', 'ice', 'nature', 'pink').
+        speed: Scroll speed multiplier.
+        min_duration: Minimum duration (seconds) to keep rendering even if MIDI ends.
     """
 
     if midi_file is None and midi_port is None:
@@ -419,6 +464,9 @@ def run_visualizer(
         if midi_file is None:
             print("[Visualizer] Error: Video export requires a MIDI file input (offline rendering).")
             return
+        
+        # Use dummy driver for offline rendering to avoid window creation
+        os.environ["SDL_VIDEODRIVER"] = "dummy"
 
     pygame.init()
     screen = pygame.display.set_mode((SCREEN_W, SCREEN_H))
@@ -475,15 +523,16 @@ def run_visualizer(
             '-pix_fmt', 'yuv420p',
             save_video
         ]
+        print(f"[Visualizer] FFmpeg command: {' '.join(args)}")
         try:
-            video_proc = subprocess.Popen(args, stdin=subprocess.PIPE)
+            video_proc = subprocess.Popen(args, stdin=subprocess.PIPE, stderr=sys.stderr)
         except Exception as e:
             print(f"[Visualizer] Error starting ffmpeg: {e}")
             return
 
     running = True
     accumulated_time = 0.0
-
+    
     while running:
         if save_video:
             # Offline rendering: fixed time step
@@ -517,6 +566,7 @@ def run_visualizer(
             particles,
             now,
             note_offset=note_offset,
+            theme=theme,
         )
 
         # clear expired flashes
@@ -526,7 +576,7 @@ def run_visualizer(
 
         # update notes
         for n in list(visual_notes):
-            n.update(dt, BASE_SPEED)
+            n.update(dt, BASE_SPEED * speed)
             if n.y + n.height < 0:
                 visual_notes.remove(n)
 
@@ -546,15 +596,16 @@ def run_visualizer(
             try:
                 pixels = pygame.image.tostring(screen, 'RGB')
                 video_proc.stdin.write(pixels)
-            except IOError:
-                print("[Visualizer] ffmpeg stdin closed unexpectedly.")
+            except IOError as e:
+                print(f"[Visualizer] ffmpeg stdin closed unexpectedly: {e}")
                 running = False
             pygame.display.flip()
         else:
             pygame.display.flip()
 
         if (auto_quit_on_end or save_video) and listener.is_done() and not visual_notes:
-            running = False
+            if accumulated_time >= min_duration:
+                running = False
 
     listener.close()
     if pygame.mixer.get_init():

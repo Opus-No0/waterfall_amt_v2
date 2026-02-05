@@ -135,6 +135,32 @@ def build_argparser() -> argparse.ArgumentParser:
         default=None,
         help="Export visualization to MP4 video file (e.g. output.mp4). Offline rendering.",
     )
+    p.add_argument(
+        "--theme",
+        type=str,
+        default="classic",
+        choices=["classic", "fire", "ice", "nature", "pink"],
+        help="Visualizer color theme",
+    )
+    p.add_argument(
+        "--speed",
+        type=float,
+        default=1.0,
+        help="Visualizer scroll speed multiplier",
+    )
+    p.add_argument(
+        "--input-audio",
+        type=str,
+        default=None,
+        help="Audio file to merge with video (when using --midi input)",
+    )
+
+    p.add_argument(
+        "--min-duration",
+        type=float,
+        default=0.0,
+        help="Minimum duration in seconds for the visualization (useful if MIDI is shorter than Audio)",
+    )
 
     p.add_argument(
         "--record-sr",
@@ -192,6 +218,9 @@ def main() -> int:
                 note_offset=int(args.note_offset),
                 auto_quit_on_end=bool(args.auto_quit),
                 save_video=args.save_video,
+                theme=args.theme,
+                speed=args.speed,
+                min_duration=args.min_duration,
             )
         except Exception as e:
             print(f"ERROR: visualization failed: {e}")
@@ -259,6 +288,9 @@ def main() -> int:
     print("\n✅ Done.")
     print(f"Audio: {audio_path}")
     print(f"MIDI : {midi_path}")
+
+    if args.min_duration > 0:
+        print(f"Minimum visualization duration set to: {args.min_duration}s")
 
     # 4) Visualize
     if not args.no_gui:

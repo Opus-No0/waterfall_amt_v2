@@ -25,6 +25,8 @@ waterfall_amt_2_0/
   outputs/                     # 你的录音、MIDI 输出都会放在这里（按时间戳分目录）
   app/waterfall_amt/           # 你的瀑布渲染、录音、转录代码
   vendor/piano_transcription_inference/  # 上游项目（推理模型）
+  server.py                    #启动服务器，交互式个性化生成瀑布流视频
+  index.html                   #前端页面，用于交互式生成瀑布流视频
 ```
 
 ---
@@ -84,9 +86,14 @@ python run.py --audio /path/to/piano.wav
 - `./outputs/<时间戳>/transcribed.mid`
 - `./outputs/<时间戳>/transcribed.mid.json`
 
+如果你想直接在前端运行的话，可以打开index.html或在终端输入:
+```bash
+python server.py
+```
+
 ---
 
-## 2.1) 播放声音（可选）
+### 2.1) 播放声音（可选）
 
 如果你想在播放瀑布动画时也听到声音：
 
@@ -111,6 +118,20 @@ python run.py --midi /path/to/file.mid --midi-out "你的端口名"
 ```
 
 > 提示：macOS 需要有可用的 MIDI 合成器或 DAW/软件音源，否则可能没有声音。
+
+### 2.2) 视频存储（可选）
+
+如果你想把可视化结果保存为视频：
+
+```bash
+python run.py --audio /path/to/piano.wav --save-video /path/to/output.mp4
+```
+
+- 默认视频分辨率是 1280x720，你也可以改：
+
+```bash
+python run.py --audio /path/to/piano.wav --save-video /path/to/output.mp4 --video-size 1920x1080
+```
 
 ---
 
