@@ -307,6 +307,13 @@ def transcribe_audio_to_midi(
 
     print(f"[Transcriber] Running model on {device} ...")
     transcriptor = PianoTranscription(device=device, checkpoint_path=str(ckpt) if ckpt else None)
+
+    # [Tuning] Increase thresholds to reduce overtones/harmonics and false positives.
+    # Defaults were onset=0.3, frame=0.1.
+    # Higher onset_threshold prevents faint harmonics from being detected as notes.
+    transcriptor.onset_threshold = 0.5
+    transcriptor.frame_threshold = 0.3
+
     transcribed_dict = transcriptor.transcribe(audio, str(output_midi_path))
 
     if save_debug_json:

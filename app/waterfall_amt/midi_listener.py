@@ -163,3 +163,53 @@ class MidiListener:
                     self._fs.pitch_bend(int(ch), int(val))
             except Exception:
                 pass
+
+
+class OfflineMidiListener:
+    """Reads MIDI file events based on manual time steps (offline rendering)."""
+
+    def __init__(self, midi_file: str):
+        self.mid = mido.MidiFile(midi_file)
+        self.msg_iter = iter(self.mid)
+        self.current_msg = next(self.msg_iter, None)
+        # mido messages have 'time' as delta time in seconds
+        self.time_until_next = self.current_msg.time if self.current_msg else 0
+        self.done = False
+
+    def poll(self, dt: float) -> List[mido.Message]:
+        """Advance time by dt and return all messages occurring in this window."""
+        messages = []
+        if self.done:
+            return messages
+
+        elapsed = 0.0
+        while elapsed < dt:
+            step_remaining = dt - elapsed
+            
+            if self.time_until_next <= step_remaining:
+                # Consume event
+                elapsed += self.time_until_next
+                if self.current_msg and not self.current_msg.is_meta:
+                    messages.append(self.current_msg)
+                
+                # Setup next
+                self.time_until_next = 0
+                try:
+                    self.current_msg = next(self.msg_iter)
+                    self.time_until_next = self.current_msg.time
+                except StopIteration:
+                    self.done = True
+                    self.current_msg = None
+                    break
+            else:
+                # No more events in this step
+                self.time_until_next -= step_remaining
+                elapsed = dt
+
+        return messages
+
+    def is_done(self) -> bool:
+        return self.done
+
+    def close(self) -> None:
+        pass

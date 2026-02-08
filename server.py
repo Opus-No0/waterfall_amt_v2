@@ -1,0 +1,252 @@
+
+import shutil
+import os
+import subprocess
+from pathlib import Path
+from fastapi import FastAPI, UploadFile, File, BackgroundTasks
+from fastapi.responses import JSONResponse, FileResponse
+from fastapi.middleware.cors import CORSMiddleware
+from datetime import datetime
+
+# 引入项目现有逻辑
+import sys
+PROJECT_ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(PROJECT_ROOT / "app"))
+
+from app.waterfall_amt.transcriber import transcribe_audio_to_midi, download_checkpoint
+
+def get_audio_duration(path: Path) -> float:
+    """Get duration of audio file in seconds using ffprobe."""
+    try:
+        # Try ffprobe first as it's most reliable for media files
+        # Check if ffprobe is in path or in imageio_ffmpeg
+        ffprobe_cmd = "ffprobe"
+        if not shutil.which(ffprobe_cmd):
+            try:
+                import imageio_ffmpeg
+                # imageio_ffmpeg usually only gives ffmpeg exe, but sometimes includes ffprobe
+                # We can try to guess or just fall back
+                pass 
+            except ImportError:
+                pass
+        
+        cmd = [
+            ffprobe_cmd, 
+            "-v", "error", 
+            "-show_entries", "format=duration", 
+            "-of", "default=noprint_wrappers=1:nokey=1", 
+            str(path)
+        ]
+        result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        if result.returncode == 0:
+            dur = float(result.stdout.strip())
+            print(f"[Server] Duration from ffprobe: {dur}s")
+            return dur
+    except Exception as e:
+        print(f"[Server] ffprobe failed: {e}")
+
+    # Fallback to soundfile
+    try:
+        import soundfile as sf
+        info = sf.info(str(path))
+        print(f"[Server] Duration from soundfile: {info.duration}s")
+        return info.duration
+    except Exception:
+        pass
+
+    # Fallback to librosa
+    try:
+        import librosa
+        dur = librosa.get_duration(path=str(path))
+        print(f"[Server] Duration from librosa: {dur}s")
+        return dur
+    except Exception:
+        pass
+        
+    print(f"[Server] Warning: Could not determine duration for {path}")
+    return 0.0
+
+app = FastAPI()
+
+# 允许跨域（方便前端调试）
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# 确保模型存在
+CKPT_PATH = PROJECT_ROOT / "models" / "note_F1=0.9677_pedal_F1=0.9186.pth"
+if not CKPT_PATH.exists():
+    print("Downloading model checkpoint...")
+    download_checkpoint(CKPT_PATH)
+
+# 输出目录
+OUTPUT_DIR = PROJECT_ROOT / "outputs_web"
+OUTPUT_DIR.mkdir(exist_ok=True)
+
+@app.post("/upload")
+async def upload_audio(file: UploadFile = File(...)):
+    """上传音频/MIDI 文件并处理"""
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    task_dir = OUTPUT_DIR / timestamp
+    task_dir.mkdir(parents=True, exist_ok=True)
+    
+    # 保存上传的文件
+    filename = file.filename
+    file_path = task_dir / filename
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+        
+    midi_path = task_dir / "transcribed.mid"
+    json_path = midi_path.with_suffix(".mid.json")
+    
+    # 检查是否是 MIDI 文件
+    is_midi = filename.lower().endswith(('.mid', '.midi'))
+    
+    try:
+        if is_midi:
+            # 如果是 MIDI，直接重命名/复制为 transcribed.mid
+            # 这样后续逻辑（生成视频）可以直接找到它
+            shutil.copy(file_path, midi_path)
+            # MIDI 文件没有对应的音频转录过程，也没有 JSON（除非我们解析它，但暂时跳过）
+            return {
+                "status": "success", 
+                "message": "MIDI uploaded successfully",
+                "midi_url": f"/download/{timestamp}/transcribed.mid",
+                "json_url": None, # 无 JSON
+                "is_midi_input": True
+            }
+        else:
+            # 音频转录
+            transcribe_audio_to_midi(
+                audio_path=file_path,
+                output_midi_path=midi_path,
+                device="auto",
+                checkpoint_path=CKPT_PATH,
+                save_debug_json=True
+            )
+            
+            return {
+                "status": "success", 
+                "message": "Transcription complete",
+                "midi_url": f"/download/{timestamp}/transcribed.mid",
+                "json_url": f"/download/{timestamp}/transcribed.mid.json",
+                "is_midi_input": False
+            }
+        
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
+
+@app.post("/generate_video")
+async def generate_video(data: dict):
+    """
+    生成瀑布流视频
+    data: { 
+        "timestamp": "...", 
+        "audio_filename": "...",
+        "theme": "classic",
+        "speed": 1.0
+    }
+    """
+    timestamp = data.get("timestamp")
+    audio_filename = data.get("audio_filename")
+    theme = data.get("theme", "classic")
+    speed = data.get("speed", 1.0)
+    note_offset = data.get("note_offset", 0)
+    
+    if not timestamp or not audio_filename:
+        return JSONResponse(status_code=400, content={"message": "Missing timestamp or audio_filename"})
+        
+    task_dir = OUTPUT_DIR / timestamp
+    midi_path = task_dir / "transcribed.mid"
+    audio_path = task_dir / audio_filename
+    video_filename = f"output_{theme}_{speed}_{note_offset}.mp4"
+    video_path = task_dir / video_filename
+    
+    if not midi_path.exists() or not audio_path.exists():
+        # 如果 audio_path 不存在，可能是纯 MIDI 模式，允许这种情况
+        if midi_path.exists() and audio_filename.lower().endswith(('.mid', '.midi')):
+            pass # 允许
+        elif not midi_path.exists() or not audio_path.exists():
+            return JSONResponse(status_code=404, content={"message": "Files not found"})
+        
+    # Calculate duration
+    duration = 0.0
+    if audio_path.exists() and not audio_filename.lower().endswith(('.mid', '.midi')):
+        duration = get_audio_duration(audio_path)
+        print(f"Audio duration: {duration}s")
+
+    # 调用 run.py 生成视频
+    # 命令: python run.py --midi <midi> --input-audio <audio> --save-video <video> --theme <theme> --speed <speed> --note-offset <offset> --min-duration <dur> --no-gui
+    cmd = [
+        sys.executable, "run.py",
+        "--midi", str(midi_path),
+        "--save-video", str(video_path),
+        "--theme", str(theme),
+        "--speed", str(speed),
+        "--note-offset", str(note_offset),
+        "--min-duration", str(duration),
+        "--no-gui"
+    ]
+    
+    # 只有当 audio 存在且不是 MIDI 时才添加 input-audio 参数
+    if audio_path.exists() and not audio_filename.lower().endswith(('.mid', '.midi')):
+        cmd.extend(["--input-audio", str(audio_path)])
+    
+    print(f"Generating video: {' '.join(cmd)}")
+    
+    try:
+        # 使用 subprocess 调用，cwd 设置为项目根目录
+        result = subprocess.run(
+            cmd, 
+            cwd=PROJECT_ROOT,
+            capture_output=True,
+            text=True
+        )
+        
+        print("=== Run.py Output ===")
+        print(result.stdout)
+        print("=== Run.py Error ===")
+        print(result.stderr)
+        print("=====================")
+        
+        if result.returncode != 0:
+            print("Video generation failed:", result.stderr)
+            return JSONResponse(status_code=500, content={"message": "Video generation failed", "details": result.stderr})
+            
+        return {
+            "status": "success",
+            "video_url": f"/download/{timestamp}/{video_filename}"
+        }
+        
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"message": str(e)})
+
+@app.get("/download/{timestamp}/{filename}")
+async def download_file(timestamp: str, filename: str):
+    """下载生成的文件"""
+    file_path = OUTPUT_DIR / timestamp / filename
+    if file_path.exists():
+        return FileResponse(file_path)
+    return JSONResponse(status_code=404, content={"message": "File not found"})
+
+@app.get("/")
+async def read_index():
+    return FileResponse(PROJECT_ROOT / "index.html")
+
+if __name__ == "__main__":
+    import uvicorn
+    import webbrowser
+    import threading
+    import time
+
+    def open_browser():
+        time.sleep(1.5)
+        webbrowser.open("http://localhost:8000")
+
+    threading.Thread(target=open_browser, daemon=True).start()
+    print("Starting Web Server at http://localhost:8000")
+    uvicorn.run(app, host="0.0.0.0", port=8000)

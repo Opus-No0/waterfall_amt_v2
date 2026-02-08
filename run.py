@@ -34,14 +34,14 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(PROJECT_ROOT / "app"))
 
-from waterfall_amt.transcriber import (  # noqa: E402
+from app.waterfall_amt.transcriber import (  # noqa: E402
     RecordingConfig,
     download_checkpoint,
     list_audio_devices,
     transcribe_audio_to_midi,
     record_microphone_to_wav,
 )
-from waterfall_amt.visualizer import list_midi_outputs, run_visualizer  # noqa: E402
+from app.waterfall_amt.visualizer import list_midi_outputs, run_visualizer  # noqa: E402
 
 
 DEFAULT_CKPT_NAME = "note_F1=0.9677_pedal_F1=0.9186.pth"
@@ -129,6 +129,38 @@ def build_argparser() -> argparse.ArgumentParser:
         default=None,
         help="SoundFont file (.sf2/.sf3) for built-in synth audio output.",
     )
+    p.add_argument(
+        "--save-video",
+        type=str,
+        default=None,
+        help="Export visualization to MP4 video file (e.g. output.mp4). Offline rendering.",
+    )
+    p.add_argument(
+        "--theme",
+        type=str,
+        default="classic",
+        choices=["classic", "fire", "ice", "nature", "pink"],
+        help="Visualizer color theme",
+    )
+    p.add_argument(
+        "--speed",
+        type=float,
+        default=1.0,
+        help="Visualizer scroll speed multiplier",
+    )
+    p.add_argument(
+        "--input-audio",
+        type=str,
+        default=None,
+        help="Audio file to merge with video (when using --midi input)",
+    )
+
+    p.add_argument(
+        "--min-duration",
+        type=float,
+        default=0.0,
+        help="Minimum duration in seconds for the visualization (useful if MIDI is shorter than Audio)",
+    )
 
     p.add_argument(
         "--record-sr",
@@ -182,9 +214,13 @@ def main() -> int:
                 midi_port=None,
                 midi_out_port=args.midi_out,
                 sf2_soundfont=args.sf2,
-                audio_file=None,
+                audio_file=args.input_audio,
                 note_offset=int(args.note_offset),
                 auto_quit_on_end=bool(args.auto_quit),
+                save_video=args.save_video,
+                theme=args.theme,
+                speed=args.speed,
+                min_duration=args.min_duration,
             )
         except Exception as e:
             print(f"ERROR: visualization failed: {e}")
@@ -253,6 +289,9 @@ def main() -> int:
     print(f"Audio: {audio_path}")
     print(f"MIDI : {midi_path}")
 
+    if args.min_duration > 0:
+        print(f"Minimum visualization duration set to: {args.min_duration}s")
+
     # 4) Visualize
     if not args.no_gui:
         try:
@@ -261,9 +300,10 @@ def main() -> int:
                 midi_port=None,
                 midi_out_port=args.midi_out,
                 sf2_soundfont=args.sf2,
-                audio_file=audio_path if args.play_audio else None,
+                audio_file=audio_path if (args.play_audio or args.save_video) else None,
                 note_offset=int(args.note_offset),
                 auto_quit_on_end=bool(args.auto_quit),
+                save_video=args.save_video,
             )
         except Exception as e:
             print(f"ERROR: visualization failed: {e}")
