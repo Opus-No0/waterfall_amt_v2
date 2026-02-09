@@ -163,6 +163,13 @@ def build_argparser() -> argparse.ArgumentParser:
     )
 
     p.add_argument(
+        "--velocity-sensitivity",
+        type=float,
+        default=1.0,
+        help="Multiplier for note velocity to adjust brightness/particle count (default 1.0)",
+    )
+
+    p.add_argument(
         "--record-sr",
         type=int,
         default=16000,
@@ -221,6 +228,7 @@ def main() -> int:
                 theme=args.theme,
                 speed=args.speed,
                 min_duration=args.min_duration,
+                velocity_sensitivity=args.velocity_sensitivity,
             )
         except Exception as e:
             print(f"ERROR: visualization failed: {e}")
@@ -304,6 +312,10 @@ def main() -> int:
                 note_offset=int(args.note_offset),
                 auto_quit_on_end=bool(args.auto_quit),
                 save_video=args.save_video,
+                theme=args.theme,
+                speed=args.speed,
+                min_duration=args.min_duration,
+                velocity_sensitivity=args.velocity_sensitivity,
             )
         except Exception as e:
             print(f"ERROR: visualization failed: {e}")

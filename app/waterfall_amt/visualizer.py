@@ -59,8 +59,8 @@ NOTE_ALPHA = 255
 # Themes
 # -----------------------------
 
-def get_theme_color(velocity: int, theme_name: str = 'classic') -> Tuple[int, int, int]:
-    """Map velocity (0..127) to color based on theme."""
+def get_theme_color(velocity: int, note: int, theme_name: str = 'classic') -> Tuple[int, int, int]:
+    """Map velocity (0..127) to color based on theme, with pitch-based hue shift."""
     ratio = max(0.0, min(1.0, velocity / 127.0))
     ratio = ratio**0.85
 
@@ -96,26 +96,38 @@ def get_theme_color(velocity: int, theme_name: str = 'classic') -> Tuple[int, in
         ]
     else: # classic
         stops = [
-            (0.0, (200.0, 0.65, 0.80)),
-            (0.25, (185.0, 0.72, 0.88)),
+            (0.0, (200.0, 0.75, 0.90)),
+            (0.25, (185.0, 0.78, 0.92)),
             (0.5, (155.0, 0.80, 0.95)),
             (0.6, (95.0, 0.86, 0.98)),
             (1.0, (20.0, 0.92, 1.00)),
         ]
+
+    final_h, final_s, final_v = 0.0, 0.0, 0.0
+    found = False
 
     for i in range(len(stops) - 1):
         p0, c0 = stops[i]
         p1, c1 = stops[i + 1]
         if ratio <= p1:
             t = 0.0 if p1 == p0 else (ratio - p0) / (p1 - p0)
-            h = c0[0] + (c1[0] - c0[0]) * t
-            s = c0[1] + (c1[1] - c0[1]) * t
-            v = c0[2] + (c1[2] - c0[2]) * t
-            r, g, b = colorsys.hsv_to_rgb(h / 360.0, s, v)
-            return int(r * 255), int(g * 255), int(b * 255)
+            final_h = c0[0] + (c1[0] - c0[0]) * t
+            final_s = c0[1] + (c1[1] - c0[1]) * t
+            final_v = c0[2] + (c1[2] - c0[2]) * t
+            found = True
+            break
+            
+    if not found:
+        final_h, final_s, final_v = stops[-1][1]
 
-    h, s, v = stops[-1][1]
-    r, g, b = colorsys.hsv_to_rgb(h / 360.0, s, v)
+    # Apply pitch-based hue shift
+    # Shift hue slightly based on note pitch relative to Middle C (60)
+    # Range A0(21) to C8(108) is about +/- 40 semitones
+    # Shift: Low notes -> Lower Hue, High notes -> Higher Hue
+    shift = (note - 60) * 0.8
+    final_h = (final_h + shift) % 360.0
+
+    r, g, b = colorsys.hsv_to_rgb(final_h / 360.0, final_s, final_v)
     return int(r * 255), int(g * 255), int(b * 255)
 
 
@@ -259,7 +271,8 @@ def draw_particles(screen: pygame.Surface, particles: List[Particle]) -> None:
 
 
 def draw_gradient_note(screen: pygame.Surface, note: VisualNote, alpha: int) -> None:
-    if note.height <= 1:
+    # Filter extremely short notes (visual noise/artifacts)
+    if note.height < 4:
         return
 
     rect = pygame.Rect(int(note.x), int(note.y), int(note.width) + 1, int(note.height))
@@ -286,12 +299,13 @@ def draw_gradient_note(screen: pygame.Surface, note: VisualNote, alpha: int) -> 
         border_radius=radius,
     )
 
-    gloss_h = max(2, int(rect.height * 0.18))
-    gloss_alpha = min(200, int(alpha * 0.55))
+    gloss_h = max(2, min(25, int(rect.height * 0.18)))
+    gloss_y_offset = max(1, min(10, int(rect.height * 0.06)))
+    gloss_alpha = min(150, int(alpha * 0.40))  # Lower opacity to avoid "gray" look
     pygame.draw.rect(
         surf,
         (255, 255, 255, gloss_alpha),
-        pygame.Rect(int(rect.width * 0.08), int(rect.height * 0.06), int(rect.width * 0.84), gloss_h),
+        pygame.Rect(int(rect.width * 0.08), gloss_y_offset, int(rect.width * 0.84), gloss_h),
         border_radius=max(2, int(radius * 0.7)),
     )
 
@@ -367,6 +381,7 @@ def handle_midi_messages(
     now: float,
     note_offset: int,
     theme: str = 'classic',
+    velocity_sensitivity: float = 1.0,
 ) -> None:
     """Convert MIDI messages to visual objects."""
     note_to_lane = layout["note_to_lane"]  # type: ignore[index]
@@ -379,15 +394,27 @@ def handle_midi_messages(
                 continue
 
             x, width, _ = lane
-            color = get_theme_color(int(msg.velocity), theme)
+            
+            # Apply velocity sensitivity
+            raw_velocity = msg.velocity * velocity_sensitivity
+            # Clamp to valid MIDI range (1-127) for visual logic
+            effective_velocity = max(1, min(127, int(raw_velocity)))
+            
+            # Filter low velocity noise (often perceived as gray lines)
+            # Use effective_velocity for filtering if sensitivity is low? 
+            # Actually, let's filter based on the SCALED velocity so users can hide noise by lowering sensitivity
+            if effective_velocity < 16:
+                continue
+
+            color = get_theme_color(effective_velocity, msg.note, theme)
 
             # velocity -> speed multiplier (subtle but noticeable)
-            r = max(0.0, min(1.0, msg.velocity / 127.0))
+            r = max(0.0, min(1.0, effective_velocity / 127.0))
             speed_multiplier = 0.90 + 0.35 * (r ** 0.6)
 
             visual = VisualNote(
                 note=display_note,
-                velocity=int(msg.velocity),
+                velocity=effective_velocity,
                 x=float(x),
                 width=float(width),
                 color=color,
@@ -418,6 +445,55 @@ def handle_midi_messages(
                 key_states.pop(display_note, None)
 
 
+def get_audio_sample_rate(file_path: str) -> int:
+    """Get audio sample rate using soundfile (preferred) or ffprobe."""
+    # Method 1: Try soundfile (most accurate if installed)
+    try:
+        import soundfile as sf
+        info = sf.info(file_path)
+        print(f"[Visualizer] Sample rate detected (soundfile): {info.samplerate}")
+        return info.samplerate
+    except Exception:
+        pass
+
+    # Method 2: Try ffprobe
+    try:
+        ffprobe_cmd = 'ffprobe'
+        if shutil.which('ffprobe') is None:
+            # Try to find in imageio_ffmpeg if available
+            try:
+                import imageio_ffmpeg
+                # imageio_ffmpeg.get_ffmpeg_exe() gives ffmpeg, ffprobe is usually next to it
+                ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+                possible_ffprobe = os.path.join(os.path.dirname(ffmpeg_exe), 'ffprobe.exe')
+                if os.path.exists(possible_ffprobe):
+                    ffprobe_cmd = possible_ffprobe
+            except ImportError:
+                pass
+
+        if shutil.which(ffprobe_cmd) or os.path.exists(ffprobe_cmd):
+            cmd = [
+                ffprobe_cmd, 
+                '-v', 'error', 
+                '-select_streams', 'a:0', 
+                '-show_entries', 'stream=sample_rate', 
+                '-of', 'default=noprint_wrappers=1:nokey=1', 
+                str(file_path)
+            ]
+            result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            if result.returncode == 0:
+                val = result.stdout.strip()
+                if val.isdigit():
+                    sr = int(val)
+                    print(f"[Visualizer] Sample rate detected (ffprobe): {sr}")
+                    return sr
+    except Exception as e:
+        print(f"[Visualizer] Error getting sample rate with ffprobe: {e}")
+    
+    print("[Visualizer] Warning: Could not detect sample rate. Assuming 44100Hz.")
+    return 44100
+
+
 def run_visualizer(
     midi_file: Optional[Path] = None,
     midi_port: Optional[str] = None,
@@ -430,6 +506,7 @@ def run_visualizer(
     theme: str = 'classic',
     speed: float = 1.0,
     min_duration: float = 0.0,
+    velocity_sensitivity: float = 1.0,
 ) -> None:
     """Run the pygame visualizer.
 
@@ -445,6 +522,7 @@ def run_visualizer(
         theme: Color theme name ('classic', 'fire', 'ice', 'nature', 'pink').
         speed: Scroll speed multiplier.
         min_duration: Minimum duration (seconds) to keep rendering even if MIDI ends.
+        velocity_sensitivity: Multiplier for note velocity (brightness/particle count).
     """
 
     if midi_file is None and midi_port is None:
@@ -567,6 +645,7 @@ def run_visualizer(
             now,
             note_offset=note_offset,
             theme=theme,
+            velocity_sensitivity=velocity_sensitivity,
         )
 
         # clear expired flashes
@@ -628,10 +707,48 @@ def run_visualizer(
                 '-i', temp_video,
                 '-i', str(audio_file),
                 '-c:v', 'copy',
-                '-c:a', 'aac',
-                '-shortest',
-                save_video
             ]
+
+            if note_offset != 0:
+                print(f"[Visualizer] Applying pitch shift: {note_offset} semitones")
+                try:
+                    sr = get_audio_sample_rate(str(audio_file))
+                    # asetrate = sr * 2^(n/12)
+                    # atempo = 1 / 2^(n/12)
+                    # Calculate pitch shift factor for 12-TET (Twelve-Tone Equal Temperament)
+                    # factor = 2 ^ (semitones / 12)
+                    factor = 2 ** (note_offset / 12.0)
+                    new_sr = int(sr * factor)
+                    tempo_val = 1.0 / factor
+                    
+                    # atempo filter is limited to [0.5, 2.0]
+                    # chain multiple atempo filters if needed
+                    atempo_filters = []
+                    
+                    # Handle tempo > 2.0
+                    while tempo_val > 2.0:
+                        atempo_filters.append("atempo=2.0")
+                        tempo_val /= 2.0
+                        
+                    # Handle tempo < 0.5
+                    while tempo_val < 0.5:
+                        atempo_filters.append("atempo=0.5")
+                        tempo_val *= 2.0
+                        
+                    atempo_filters.append(f"atempo={tempo_val}")
+                    
+                    filter_str = f"asetrate={new_sr},{','.join(atempo_filters)}"
+                    merge_cmd.extend(['-filter:a', filter_str])
+                    
+                    # Since we are re-encoding, aac is good
+                    merge_cmd.extend(['-c:a', 'aac'])
+                except Exception as e:
+                    print(f"[Visualizer] Error creating pitch shift filter: {e}. Fallback to copy.")
+                    merge_cmd.extend(['-c:a', 'aac'])
+            else:
+                merge_cmd.extend(['-c:a', 'aac'])
+
+            merge_cmd.extend(['-shortest', str(save_video)])
             subprocess.run(merge_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             
             if os.path.exists(temp_video):
