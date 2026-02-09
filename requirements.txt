@@ -11,5 +11,10 @@ pyfluidsynth>=1.3
 librosa>=0.11
 imageio-ffmpeg>=0.4.9
 
+# Web Server deps
+fastapi
+uvicorn
+python-multipart
+
 # Tip: PyTorch is required but is NOT pinned here because GPU/CPU wheels differ.
 # Install torch separately following https://pytorch.org/get-started/locally/

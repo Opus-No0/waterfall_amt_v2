@@ -245,8 +245,8 @@ if __name__ == "__main__":
 
     def open_browser():
         time.sleep(1.5)
-        webbrowser.open("http://localhost:8000")
+        webbrowser.open("http://localhost:7860")
 
     threading.Thread(target=open_browser, daemon=True).start()
-    print("Starting Web Server at http://localhost:8000")
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    print("Starting Web Server at http://localhost:7860")
+    uvicorn.run(app, host="0.0.0.0", port=7860)

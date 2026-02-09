@@ -1,0 +1,257 @@
+[2026-02-08 23:36:34] time="2026-02-08T15:36:34Z" level=info msg="create process: bash, command: [\"bash\",\"-c\",\"set -e;mkdir -p /oss-efacddff \\u0026\\u0026 /bin/s3fs modelscope-studios:/eas_mount_tmp/studio_jurfal_opus_woo_1_310038/mnt/workspace -o url=http://oss-cn-zhangjiakou-internal.aliyuncs.com -o check_cache_dir_exist -o allow_other -o auto_unmount -o entry_timeout=600 -o nonempty -o insecure_token_file -o attr_timeout=600 -o multipart_size=24 -o complement_stat -o listobjectsv2 -o token_file=/etc/ram/credentials -o dbglevel=warn -o parallel_count=48 -f /oss-efacddff\"]"
+[2026-02-08 23:36:34] 
+[2026-02-08 23:36:34] ██████   █████  ██       ███████  █████  ███████ 
+[2026-02-08 23:36:34] ██   ██ ██   ██ ██       ██      ██   ██ ██      
+[2026-02-08 23:36:34] ██████  ███████ ██ █████ █████   ███████ ███████ 
+[2026-02-08 23:36:34] ██      ██   ██ ██       ██      ██   ██      ██ 
+[2026-02-08 23:36:34] ██      ██   ██ ██       ███████ ██   ██ ███████ 
+[2026-02-08 23:36:34] 
+[2026-02-08 23:36:34] =========== Begin Of Program (name: bash) ===========
+[2026-02-08 23:42:14] time="2026-02-08T15:42:14Z" level=info msg="create process: /bin/sh, command: [\"/bin/sh\",\"-c\",\"uvicorn server:app --host 0.0.0.0 --port 7860\"]"
+[2026-02-08 23:42:14] 
+[2026-02-08 23:42:14] ██████   █████  ██       ███████  █████  ███████ 
+[2026-02-08 23:42:14] ██   ██ ██   ██ ██       ██      ██   ██ ██      
+[2026-02-08 23:42:14] ██████  ███████ ██ █████ █████   ███████ ███████ 
+[2026-02-08 23:42:14] ██      ██   ██ ██       ██      ██   ██      ██ 
+[2026-02-08 23:42:14] ██      ██   ██ ██       ███████ ██   ██ ███████ 
+[2026-02-08 23:42:14] 
+[2026-02-08 23:42:14] =========== Begin Of Program (name: /bin/sh) ===========
+[2026-02-08 23:42:16] [/bin/sh]: Downloading model checkpoint...
+[2026-02-08 23:42:16] [/bin/sh]: [Model] Downloading pretrained weights (~165MB)...
+[2026-02-08 23:42:16] [/bin/sh]: [Model] From: https://zenodo.org/record/4034264/files/CRNN_note_F1%3D0.9677_pedal_F1%3D0.9186.pth?download=1
+[2026-02-08 23:42:16] [/bin/sh]: [Model] To:   /app/models/note_F1=0.9677_pedal_F1=0.9186.pth
+[2026-02-08 23:44:10] [/bin/sh]: [Model] 1.0MB / 172.0MB (0.6%)
+[2026-02-08 23:45:06] [/bin/sh]: [Model] 2.1MB / 172.0MB (1.2%)
+[2026-02-08 23:46:01] [/bin/sh]: [Model] 3.1MB / 172.0MB (1.8%)
+[2026-02-08 23:46:55] [/bin/sh]: [Model] 4.2MB / 172.0MB (2.4%)
+[2026-02-08 23:47:45] [/bin/sh]: [Model] 5.2MB / 172.0MB (3.0%)
+[2026-02-08 23:48:37] [/bin/sh]: [Model] 6.3MB / 172.0MB (3.7%)
+[2026-02-08 23:49:09] [/bin/sh]: [Model] 7.0MB / 172.0MB (4.1%)
+[2026-02-08 23:49:09] [/bin/sh]: [Model] Download finished: 7.0MB in 412.5s
+[2026-02-08 23:49:09] [/bin/sh]: Traceback (most recent call last):
+[2026-02-08 23:49:09] [/bin/sh]:   File "/opt/conda/bin/uvicorn", line 8, in <module>
+[2026-02-08 23:49:09] [/bin/sh]:     sys.exit(main())
+[2026-02-08 23:49:09] [/bin/sh]:   File "/opt/conda/lib/python3.10/site-packages/click/core.py", line 1157, in __call__
+[2026-02-08 23:49:09] [/bin/sh]:     return self.main(*args, **kwargs)
+[2026-02-08 23:49:09] [/bin/sh]:   File "/opt/conda/lib/python3.10/site-packages/click/core.py", line 1078, in main
+[2026-02-08 23:49:09] [/bin/sh]:     rv = self.invoke(ctx)
+[2026-02-08 23:49:09] [/bin/sh]:   File "/opt/conda/lib/python3.10/site-packages/click/core.py", line 1434, in invoke
+[2026-02-08 23:49:09] [/bin/sh]:     return ctx.invoke(self.callback, **ctx.params)
+[2026-02-08 23:49:09] [/bin/sh]:   File "/opt/conda/lib/python3.10/site-packages/click/core.py", line 783, in invoke
+[2026-02-08 23:49:09] [/bin/sh]:     return __callback(*args, **kwargs)
+[2026-02-08 23:49:09] [/bin/sh]:   File "/opt/conda/lib/python3.10/site-packages/uvicorn/main.py", line 424, in main
+[2026-02-08 23:49:09] [/bin/sh]:     run(
+[2026-02-08 23:49:09] [/bin/sh]:   File "/opt/conda/lib/python3.10/site-packages/uvicorn/main.py", line 594, in run
+[2026-02-08 23:49:09] [/bin/sh]:     server.run()
+[2026-02-08 23:49:09] [/bin/sh]:   File "/opt/conda/lib/python3.10/site-packages/uvicorn/server.py", line 67, in run
+[2026-02-08 23:49:09] [/bin/sh]:     return asyncio_run(self.serve(sockets=sockets), loop_factory=self.config.get_loop_factory())
+[2026-02-08 23:49:09] [/bin/sh]:   File "/opt/conda/lib/python3.10/site-packages/uvicorn/_compat.py", line 60, in asyncio_run
+[2026-02-08 23:49:09] [/bin/sh]:     return loop.run_until_complete(main)
+[2026-02-08 23:49:09] [/bin/sh]:   File "/opt/conda/lib/python3.10/asyncio/base_events.py", line 649, in run_until_complete
+[2026-02-08 23:49:09] [/bin/sh]:     return future.result()
+[2026-02-08 23:49:09] [/bin/sh]:   File "/opt/conda/lib/python3.10/site-packages/uvicorn/server.py", line 71, in serve
+[2026-02-08 23:49:09] [/bin/sh]:     await self._serve(sockets)
+[2026-02-08 23:49:09] [/bin/sh]:   File "/opt/conda/lib/python3.10/site-packages/uvicorn/server.py", line 78, in _serve
+[2026-02-08 23:49:09] [/bin/sh]:     config.load()
+[2026-02-08 23:49:09] [/bin/sh]:   File "/opt/conda/lib/python3.10/site-packages/uvicorn/config.py", line 439, in load
+[2026-02-08 23:49:09] [/bin/sh]:     self.loaded_app = import_from_string(self.app)
+[2026-02-08 23:49:09] [/bin/sh]:   File "/opt/conda/lib/python3.10/site-packages/uvicorn/importer.py", line 19, in import_from_string
+[2026-02-08 23:49:09] [/bin/sh]:     module = importlib.import_module(module_str)
+[2026-02-08 23:49:09] [/bin/sh]:   File "/opt/conda/lib/python3.10/importlib/__init__.py", line 126, in import_module
+[2026-02-08 23:49:09] [/bin/sh]:     return _bootstrap._gcd_import(name[level:], package, level)
+[2026-02-08 23:49:09] [/bin/sh]:   File "<frozen importlib._bootstrap>", line 1050, in _gcd_import
+[2026-02-08 23:49:09] [/bin/sh]:   File "<frozen importlib._bootstrap>", line 1027, in _find_and_load
+[2026-02-08 23:49:09] [/bin/sh]:   File "<frozen importlib._bootstrap>", line 1006, in _find_and_load_unlocked
+[2026-02-08 23:49:09] [/bin/sh]:   File "<frozen importlib._bootstrap>", line 688, in _load_unlocked
+[2026-02-08 23:49:09] [/bin/sh]:   File "<frozen importlib._bootstrap_external>", line 883, in exec_module
+[2026-02-08 23:49:09] [/bin/sh]:   File "<frozen importlib._bootstrap>", line 241, in _call_with_frames_removed
+[2026-02-08 23:49:09] [/bin/sh]:   File "/app/server.py", line 84, in <module>
+[2026-02-08 23:49:09] [/bin/sh]:     download_checkpoint(CKPT_PATH)
+[2026-02-08 23:49:09] [/bin/sh]:   File "/app/app/waterfall_amt/transcriber.py", line 160, in download_checkpoint
+[2026-02-08 23:49:09] [/bin/sh]:     raise RuntimeError(
+[2026-02-08 23:49:09] [/bin/sh]: RuntimeError: Downloaded checkpoint seems incomplete (size=6972620 bytes). Please retry.
+[2026-02-08 23:49:09] time="2026-02-08T15:49:09Z" level=info msg="program stopped with status: exit status 1" program=/bin/sh
+[2026-02-08 23:49:09] 
+[2026-02-08 23:49:09] =========== End Of Program (name: /bin/sh) ===========                                             
+[2026-02-08 23:49:20] time="2026-02-08T15:49:20Z" level=info msg="create process: /bin/sh, command: [\"/bin/sh\",\"-c\",\"uvicorn server:app --host 0.0.0.0 --port 7860\"]"
+[2026-02-08 23:49:20] 
+[2026-02-08 23:49:20] ██████   █████  ██       ███████  █████  ███████ 
+[2026-02-08 23:49:20] ██   ██ ██   ██ ██       ██      ██   ██ ██      
+[2026-02-08 23:49:20] ██████  ███████ ██ █████ █████   ███████ ███████ 
+[2026-02-08 23:49:20] ██      ██   ██ ██       ██      ██   ██      ██ 
+[2026-02-08 23:49:20] ██      ██   ██ ██       ███████ ██   ██ ███████ 
+[2026-02-08 23:49:20] 
+[2026-02-08 23:49:20] =========== Begin Of Program (name: /bin/sh) ===========
+[2026-02-08 23:49:21] [/bin/sh]: Downloading model checkpoint...
+[2026-02-08 23:49:21] [/bin/sh]: [Model] Downloading pretrained weights (~165MB)...
+[2026-02-08 23:49:21] [/bin/sh]: [Model] From: https://zenodo.org/record/4034264/files/CRNN_note_F1%3D0.9677_pedal_F1%3D0.9186.pth?download=1
+[2026-02-08 23:49:21] [/bin/sh]: [Model] To:   /app/models/note_F1=0.9677_pedal_F1=0.9186.pth
+[2026-02-08 23:50:11] [/bin/sh]: [Model] 1.0MB / 172.0MB (0.6%)
+[2026-02-08 23:51:11] [/bin/sh]: [Model] 2.1MB / 172.0MB (1.2%)
+[2026-02-08 23:52:12] [/bin/sh]: [Model] 3.1MB / 172.0MB (1.8%)
+[2026-02-08 23:53:13] [/bin/sh]: [Model] 4.2MB / 172.0MB (2.4%)
+[2026-02-08 23:54:06] [/bin/sh]: [Model] 5.2MB / 172.0MB (3.0%)
+[2026-02-08 23:54:52] [/bin/sh]: [Model] 6.3MB / 172.0MB (3.7%)
+[2026-02-08 23:55:52] [/bin/sh]: [Model] 7.3MB / 172.0MB (4.3%)
+[2026-02-08 23:56:44] [/bin/sh]: [Model] 8.4MB / 172.0MB (4.9%)
+[2026-02-08 23:57:29] [/bin/sh]: [Model] 9.4MB / 172.0MB (5.5%)
+[2026-02-08 23:58:16] [/bin/sh]: [Model] 10.5MB / 172.0MB (6.1%)
+[2026-02-08 23:59:10] [/bin/sh]: [Model] 11.5MB / 172.0MB (6.7%)
+[2026-02-09 00:00:09] [/bin/sh]: [Model] 12.6MB / 172.0MB (7.3%)
+[2026-02-09 00:00:58] [/bin/sh]: [Model] 13.6MB / 172.0MB (7.9%)
+[2026-02-09 00:01:46] [/bin/sh]: [Model] 14.7MB / 172.0MB (8.5%)
+[2026-02-09 00:02:33] [/bin/sh]: [Model] 15.7MB / 172.0MB (9.1%)
+[2026-02-09 00:03:23] [/bin/sh]: [Model] 16.8MB / 172.0MB (9.8%)
+[2026-02-09 00:04:17] [/bin/sh]: [Model] 17.8MB / 172.0MB (10.4%)
+[2026-02-09 00:05:05] [/bin/sh]: [Model] 18.9MB / 172.0MB (11.0%)
+[2026-02-09 00:05:57] [/bin/sh]: [Model] 19.9MB / 172.0MB (11.6%)
+[2026-02-09 00:06:37] [/bin/sh]: [Model] 21.0MB / 172.0MB (12.2%)
+[2026-02-09 00:07:36] [/bin/sh]: [Model] 22.0MB / 172.0MB (12.8%)
+[2026-02-09 00:08:24] [/bin/sh]: [Model] 23.1MB / 172.0MB (13.4%)
+[2026-02-09 00:09:04] [/bin/sh]: [Model] 24.1MB / 172.0MB (14.0%)
+[2026-02-09 00:09:42] [/bin/sh]: [Model] 25.2MB / 172.0MB (14.6%)
+[2026-02-09 00:10:34] [/bin/sh]: [Model] 26.2MB / 172.0MB (15.2%)
+[2026-02-09 00:11:20] [/bin/sh]: [Model] 27.3MB / 172.0MB (15.9%)
+[2026-02-09 00:12:00] [/bin/sh]: [Model] 28.3MB / 172.0MB (16.5%)
+[2026-02-09 00:12:42] [/bin/sh]: [Model] 29.4MB / 172.0MB (17.1%)
+[2026-02-09 00:13:22] [/bin/sh]: [Model] 30.4MB / 172.0MB (17.7%)
+[2026-02-09 00:14:01] [/bin/sh]: [Model] 31.5MB / 172.0MB (18.3%)
+[2026-02-09 00:14:32] [/bin/sh]: [Model] 32.5MB / 172.0MB (18.9%)
+[2026-02-09 00:15:06] [/bin/sh]: [Model] 33.6MB / 172.0MB (19.5%)
+[2026-02-09 00:15:41] [/bin/sh]: [Model] 34.6MB / 172.0MB (20.1%)
+[2026-02-09 00:16:27] [/bin/sh]: [Model] 35.7MB / 172.0MB (20.7%)
+[2026-02-09 00:17:00] [/bin/sh]: [Model] 36.7MB / 172.0MB (21.3%)
+[2026-02-09 00:17:39] [/bin/sh]: [Model] 37.7MB / 172.0MB (22.0%)
+[2026-02-09 00:18:23] [/bin/sh]: [Model] 38.8MB / 172.0MB (22.6%)
+[2026-02-09 00:18:53] [/bin/sh]: [Model] 39.8MB / 172.0MB (23.2%)
+[2026-02-09 00:19:34] [/bin/sh]: [Model] 40.9MB / 172.0MB (23.8%)
+[2026-02-09 00:20:10] [/bin/sh]: [Model] 41.9MB / 172.0MB (24.4%)
+[2026-02-09 00:20:50] [/bin/sh]: [Model] 43.0MB / 172.0MB (25.0%)
+[2026-02-09 00:21:25] [/bin/sh]: [Model] 44.0MB / 172.0MB (25.6%)
+[2026-02-09 00:21:55] [/bin/sh]: [Model] 45.1MB / 172.0MB (26.2%)
+[2026-02-09 00:22:31] [/bin/sh]: [Model] 46.1MB / 172.0MB (26.8%)
+[2026-02-09 00:23:07] [/bin/sh]: [Model] 47.2MB / 172.0MB (27.4%)
+[2026-02-09 00:23:42] [/bin/sh]: [Model] 48.2MB / 172.0MB (28.0%)
+[2026-02-09 00:24:23] [/bin/sh]: [Model] 49.3MB / 172.0MB (28.7%)
+[2026-02-09 00:24:58] [/bin/sh]: [Model] 50.3MB / 172.0MB (29.3%)
+[2026-02-09 00:25:31] [/bin/sh]: [Model] 51.4MB / 172.0MB (29.9%)
+[2026-02-09 00:26:04] [/bin/sh]: [Model] 52.4MB / 172.0MB (30.5%)
+[2026-02-09 00:26:35] [/bin/sh]: [Model] 53.5MB / 172.0MB (31.1%)
+[2026-02-09 00:27:11] [/bin/sh]: [Model] 54.5MB / 172.0MB (31.7%)
+[2026-02-09 00:27:48] [/bin/sh]: [Model] 55.6MB / 172.0MB (32.3%)
+[2026-02-09 00:28:15] [/bin/sh]: [Model] 56.6MB / 172.0MB (32.9%)
+[2026-02-09 00:28:37] [/bin/sh]: [Model] 57.7MB / 172.0MB (33.5%)
+[2026-02-09 00:29:15] [/bin/sh]: [Model] 58.7MB / 172.0MB (34.1%)
+[2026-02-09 00:29:42] [/bin/sh]: [Model] 59.8MB / 172.0MB (34.8%)
+[2026-02-09 00:30:14] [/bin/sh]: [Model] 60.8MB / 172.0MB (35.4%)
+[2026-02-09 00:30:32] [/bin/sh]: [Model] 61.9MB / 172.0MB (36.0%)
+[2026-02-09 00:31:01] [/bin/sh]: [Model] 62.9MB / 172.0MB (36.6%)
+[2026-02-09 00:31:29] [/bin/sh]: [Model] 64.0MB / 172.0MB (37.2%)
+[2026-02-09 00:31:55] [/bin/sh]: [Model] 65.0MB / 172.0MB (37.8%)
+[2026-02-09 00:32:17] [/bin/sh]: [Model] 66.1MB / 172.0MB (38.4%)
+[2026-02-09 00:32:46] [/bin/sh]: [Model] 67.1MB / 172.0MB (39.0%)
+[2026-02-09 00:33:23] [/bin/sh]: [Model] 68.2MB / 172.0MB (39.6%)
+[2026-02-09 00:33:58] [/bin/sh]: [Model] 69.2MB / 172.0MB (40.2%)
+[2026-02-09 00:34:23] [/bin/sh]: [Model] 70.3MB / 172.0MB (40.9%)
+[2026-02-09 00:35:04] [/bin/sh]: [Model] 71.3MB / 172.0MB (41.5%)
+[2026-02-09 00:35:37] [/bin/sh]: [Model] 72.4MB / 172.0MB (42.1%)
+[2026-02-09 00:36:03] [/bin/sh]: [Model] 73.4MB / 172.0MB (42.7%)
+[2026-02-09 00:36:23] [/bin/sh]: [Model] 74.4MB / 172.0MB (43.3%)
+[2026-02-09 00:36:50] [/bin/sh]: [Model] 75.5MB / 172.0MB (43.9%)
+[2026-02-09 00:37:24] [/bin/sh]: [Model] 76.5MB / 172.0MB (44.5%)
+[2026-02-09 00:37:47] [/bin/sh]: [Model] 77.6MB / 172.0MB (45.1%)
+[2026-02-09 00:38:11] [/bin/sh]: [Model] 78.6MB / 172.0MB (45.7%)
+[2026-02-09 00:38:35] [/bin/sh]: [Model] 79.7MB / 172.0MB (46.3%)
+[2026-02-09 00:39:06] [/bin/sh]: [Model] 80.7MB / 172.0MB (47.0%)
+[2026-02-09 00:39:31] [/bin/sh]: [Model] 81.8MB / 172.0MB (47.6%)
+[2026-02-09 00:40:00] [/bin/sh]: [Model] 82.8MB / 172.0MB (48.2%)
+[2026-02-09 00:40:26] [/bin/sh]: [Model] 83.9MB / 172.0MB (48.8%)
+[2026-02-09 00:40:51] [/bin/sh]: [Model] 84.9MB / 172.0MB (49.4%)
+[2026-02-09 00:41:07] [/bin/sh]: [Model] 86.0MB / 172.0MB (50.0%)
+[2026-02-09 00:41:28] [/bin/sh]: [Model] 87.0MB / 172.0MB (50.6%)
+[2026-02-09 00:42:02] [/bin/sh]: [Model] 88.1MB / 172.0MB (51.2%)
+[2026-02-09 00:42:25] [/bin/sh]: [Model] 89.1MB / 172.0MB (51.8%)
+[2026-02-09 00:42:46] [/bin/sh]: [Model] 90.2MB / 172.0MB (52.4%)
+[2026-02-09 00:43:08] [/bin/sh]: [Model] 91.2MB / 172.0MB (53.0%)
+[2026-02-09 00:43:40] [/bin/sh]: [Model] 92.3MB / 172.0MB (53.7%)
+[2026-02-09 00:44:03] [/bin/sh]: [Model] 93.3MB / 172.0MB (54.3%)
+[2026-02-09 00:44:39] [/bin/sh]: [Model] 94.4MB / 172.0MB (54.9%)
+[2026-02-09 00:45:14] [/bin/sh]: [Model] 95.4MB / 172.0MB (55.5%)
+[2026-02-09 00:45:35] [/bin/sh]: [Model] 96.5MB / 172.0MB (56.1%)
+[2026-02-09 00:45:53] [/bin/sh]: [Model] 97.5MB / 172.0MB (56.7%)
+[2026-02-09 00:46:18] [/bin/sh]: [Model] 98.6MB / 172.0MB (57.3%)
+[2026-02-09 00:46:46] [/bin/sh]: [Model] 99.6MB / 172.0MB (57.9%)
+[2026-02-09 00:47:12] [/bin/sh]: [Model] 100.7MB / 172.0MB (58.5%)
+[2026-02-09 00:47:39] [/bin/sh]: [Model] 101.7MB / 172.0MB (59.1%)
+[2026-02-09 00:48:04] [/bin/sh]: [Model] 102.8MB / 172.0MB (59.8%)
+[2026-02-09 00:48:29] [/bin/sh]: [Model] 103.8MB / 172.0MB (60.4%)
+[2026-02-09 00:48:52] [/bin/sh]: [Model] 104.9MB / 172.0MB (61.0%)
+[2026-02-09 00:49:15] [/bin/sh]: [Model] 105.9MB / 172.0MB (61.6%)
+[2026-02-09 00:49:36] [/bin/sh]: [Model] 107.0MB / 172.0MB (62.2%)
+[2026-02-09 00:50:01] [/bin/sh]: [Model] 108.0MB / 172.0MB (62.8%)
+[2026-02-09 00:50:23] [/bin/sh]: [Model] 109.1MB / 172.0MB (63.4%)
+[2026-02-09 00:50:43] [/bin/sh]: [Model] 110.1MB / 172.0MB (64.0%)
+[2026-02-09 00:51:13] [/bin/sh]: [Model] 111.1MB / 172.0MB (64.6%)
+[2026-02-09 00:51:27] [/bin/sh]: [Model] 112.2MB / 172.0MB (65.2%)
+[2026-02-09 00:51:54] [/bin/sh]: [Model] 113.2MB / 172.0MB (65.9%)
+[2026-02-09 00:52:14] [/bin/sh]: [Model] 114.3MB / 172.0MB (66.5%)
+[2026-02-09 00:52:37] [/bin/sh]: [Model] 115.3MB / 172.0MB (67.1%)
+[2026-02-09 00:52:58] [/bin/sh]: [Model] 116.4MB / 172.0MB (67.7%)
+[2026-02-09 00:53:17] [/bin/sh]: [Model] 117.4MB / 172.0MB (68.3%)
+[2026-02-09 00:53:40] [/bin/sh]: [Model] 118.5MB / 172.0MB (68.9%)
+[2026-02-09 00:54:01] [/bin/sh]: [Model] 119.5MB / 172.0MB (69.5%)
+[2026-02-09 00:54:30] [/bin/sh]: [Model] 120.6MB / 172.0MB (70.1%)
+[2026-02-09 00:54:49] [/bin/sh]: [Model] 121.6MB / 172.0MB (70.7%)
+[2026-02-09 00:55:14] [/bin/sh]: [Model] 122.7MB / 172.0MB (71.3%)
+[2026-02-09 00:55:33] [/bin/sh]: [Model] 123.7MB / 172.0MB (72.0%)
+[2026-02-09 00:55:54] [/bin/sh]: [Model] 124.8MB / 172.0MB (72.6%)
+[2026-02-09 00:56:20] [/bin/sh]: [Model] 125.8MB / 172.0MB (73.2%)
+[2026-02-09 00:56:48] [/bin/sh]: [Model] 126.9MB / 172.0MB (73.8%)
+[2026-02-09 00:57:14] [/bin/sh]: [Model] 127.9MB / 172.0MB (74.4%)
+[2026-02-09 00:57:36] [/bin/sh]: [Model] 129.0MB / 172.0MB (75.0%)
+[2026-02-09 00:57:53] [/bin/sh]: [Model] 130.0MB / 172.0MB (75.6%)
+[2026-02-09 00:58:17] [/bin/sh]: [Model] 131.1MB / 172.0MB (76.2%)
+[2026-02-09 00:58:39] [/bin/sh]: [Model] 132.1MB / 172.0MB (76.8%)
+[2026-02-09 00:58:55] [/bin/sh]: [Model] 133.2MB / 172.0MB (77.4%)
+[2026-02-09 00:59:14] [/bin/sh]: [Model] 134.2MB / 172.0MB (78.0%)
+[2026-02-09 00:59:35] [/bin/sh]: [Model] 135.3MB / 172.0MB (78.7%)
+[2026-02-09 00:59:51] [/bin/sh]: [Model] 136.3MB / 172.0MB (79.3%)
+[2026-02-09 01:00:02] [/bin/sh]: [Model] 137.4MB / 172.0MB (79.9%)
+[2026-02-09 01:00:21] [/bin/sh]: [Model] 138.4MB / 172.0MB (80.5%)
+[2026-02-09 01:00:39] [/bin/sh]: [Model] 139.5MB / 172.0MB (81.1%)
+[2026-02-09 01:00:57] [/bin/sh]: [Model] 140.5MB / 172.0MB (81.7%)
+[2026-02-09 01:01:15] [/bin/sh]: [Model] 141.6MB / 172.0MB (82.3%)
+[2026-02-09 01:01:26] [/bin/sh]: [Model] 142.6MB / 172.0MB (82.9%)
+[2026-02-09 01:01:41] [/bin/sh]: [Model] 143.7MB / 172.0MB (83.5%)
+[2026-02-09 01:02:01] [/bin/sh]: [Model] 144.7MB / 172.0MB (84.1%)
+[2026-02-09 01:02:16] [/bin/sh]: [Model] 145.8MB / 172.0MB (84.8%)
+[2026-02-09 01:02:29] [/bin/sh]: [Model] 146.8MB / 172.0MB (85.4%)
+[2026-02-09 01:02:42] [/bin/sh]: [Model] 147.8MB / 172.0MB (86.0%)
+[2026-02-09 01:03:04] [/bin/sh]: [Model] 148.9MB / 172.0MB (86.6%)
+[2026-02-09 01:03:20] [/bin/sh]: [Model] 149.9MB / 172.0MB (87.2%)
+[2026-02-09 01:03:32] [/bin/sh]: [Model] 151.0MB / 172.0MB (87.8%)
+[2026-02-09 01:03:45] [/bin/sh]: [Model] 152.0MB / 172.0MB (88.4%)
+[2026-02-09 01:03:53] [/bin/sh]: [Model] 153.1MB / 172.0MB (89.0%)
+[2026-02-09 01:04:05] [/bin/sh]: [Model] 154.1MB / 172.0MB (89.6%)
+[2026-02-09 01:04:23] [/bin/sh]: [Model] 155.2MB / 172.0MB (90.2%)
+[2026-02-09 01:04:41] [/bin/sh]: [Model] 156.2MB / 172.0MB (90.9%)
+[2026-02-09 01:04:58] [/bin/sh]: [Model] 157.3MB / 172.0MB (91.5%)
+[2026-02-09 01:05:15] [/bin/sh]: [Model] 158.3MB / 172.0MB (92.1%)
+[2026-02-09 01:05:28] [/bin/sh]: [Model] 159.4MB / 172.0MB (92.7%)
+[2026-02-09 01:05:41] [/bin/sh]: [Model] 160.4MB / 172.0MB (93.3%)
+[2026-02-09 01:05:56] [/bin/sh]: [Model] 161.5MB / 172.0MB (93.9%)
+[2026-02-09 01:06:12] [/bin/sh]: [Model] 162.5MB / 172.0MB (94.5%)
+[2026-02-09 01:06:30] [/bin/sh]: [Model] 163.6MB / 172.0MB (95.1%)
+[2026-02-09 01:06:47] [/bin/sh]: [Model] 164.6MB / 172.0MB (95.7%)
+[2026-02-09 01:07:06] [/bin/sh]: [Model] 165.7MB / 172.0MB (96.3%)
+[2026-02-09 01:07:20] [/bin/sh]: [Model] 166.7MB / 172.0MB (97.0%)
+[2026-02-09 01:07:37] [/bin/sh]: [Model] 167.8MB / 172.0MB (97.6%)
+[2026-02-09 01:07:56] [/bin/sh]: [Model] 168.8MB / 172.0MB (98.2%)
+[2026-02-09 01:08:10] [/bin/sh]: [Model] 169.9MB / 172.0MB (98.8%)
+[2026-02-09 01:08:23] [/bin/sh]: [Model] 170.9MB / 172.0MB (99.4%)
+[2026-02-09 01:08:38] [/bin/sh]: [Model] 172.0MB / 172.0MB (100.0%)
+[2026-02-09 01:08:38] [/bin/sh]: [Model] Download finished: 172.0MB in 4756.6s
+[2026-02-09 01:08:38] [/bin/sh]: INFO:     Started server process [17]
+[2026-02-09 01:08:38] [/bin/sh]: INFO:     Waiting for application startup.
+[2026-02-09 01:08:38] [/bin/sh]: INFO:     Application startup complete.
+[2026-02-09 01:08:38] [/bin/sh]: INFO:     Uvicorn running on http://0.0.0.0:7860 (Press CTRL+C to quit)
