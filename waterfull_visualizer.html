@@ -122,6 +122,24 @@
             font-weight: 300;
         }
 
+        .demo-link {
+            display: inline-block;
+            padding: 8px 20px;
+            margin-top: 20px;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 20px;
+            color: #fff;
+            text-decoration: none;
+            font-size: 0.95rem;
+            transition: all 0.3s;
+        }
+        .demo-link:hover {
+            background: rgba(255,255,255,0.2);
+            border-color: #bb86fc;
+            box-shadow: 0 0 15px rgba(187, 134, 252, 0.3);
+        }
+
         /* Glass Cards */
         .card {
             background: var(--glass-bg);
@@ -549,7 +567,8 @@
 
     <header>
         <h1>Waterfall <span>AMT</span></h1>
-        <p class="subtitle">Turn Your Audio into Visual Poetry</p>    
+        <p class="subtitle">Turn Your Audio into Visual Poetry</p>
+        <a href="/demo" class="demo-link">✨ View Demos</a>
     </header>
 
     <div class="container">
@@ -708,6 +727,7 @@
         let timerInterval = null;
         let recordStartTime = null;
         let loadingInterval = null;
+        let progressPollInterval = null;
 
         // Elements
         const uploadZone = document.getElementById('uploadZone');
@@ -744,6 +764,14 @@
             "Optimizing Note Velocities..."
         ];
 
+        // Utils
+        function generateUUID() {
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+                var r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
+        }
+
         // UI Helpers
         function toggleAdvanced() {
             const panel = document.getElementById('advancedSettings');
@@ -771,12 +799,16 @@
             statusText.innerText = loadingMessages[0];
             loadingInterval = setInterval(() => {
                 i = (i + 1) % loadingMessages.length;
-                statusText.innerText = loadingMessages[i];
+                // Only update if not showing specific progress
+                if (!statusText.innerText.includes("Segment")) {
+                    statusText.innerText = loadingMessages[i];
+                }
             }, 1500);
         }
 
         function stopLoadingText(finalMsg) {
             clearInterval(loadingInterval);
+            clearInterval(progressPollInterval);
             statusText.innerText = finalMsg;
         }
 
@@ -866,8 +898,10 @@
             progressFill.style.width = '0%';
             startLoadingText();
             
+            const uploadId = generateUUID();
             const formData = new FormData();
             formData.append('file', file);
+            formData.append('upload_id', uploadId);
             
             // Append settings
             formData.append('onset_threshold', document.getElementById('onset-thresh').value);
@@ -876,22 +910,40 @@
             formData.append('enable_harmonic_filter', document.getElementById('harm-filt').checked);
             formData.append('remove_pedal', document.getElementById('no-pedal').checked);
 
-            try {
-                // Simulated progress for UX
-                let p = 0;
-                const fakeProgress = setInterval(() => {
-                    if (p < 90) {
-                        p += Math.random() * 5;
-                        progressFill.style.width = Math.min(p, 90) + '%';
+            // Start polling progress
+            progressPollInterval = setInterval(async () => {
+                try {
+                    const res = await fetch(`/task-status/${uploadId}`);
+                    const statusData = await res.json();
+                    
+                    if (statusData.status !== 'unknown') {
+                        if (statusData.total > 0) {
+                            // Stop the fake loading messages once we have real progress
+                            if (loadingInterval) {
+                                clearInterval(loadingInterval);
+                                loadingInterval = null;
+                            }
+                            
+                            // Update progress bar
+                            progressFill.style.width = statusData.percent + '%';
+                            // Update status text
+                            statusText.innerText = `Processing Segment ${statusData.current} / ${statusData.total}`;
+                        } else if (statusData.status === 'processing') {
+                            statusText.innerText = "Initializing Segments...";
+                        }
                     }
-                }, 200);
+                } catch (e) {
+                    console.error("Progress poll failed", e);
+                }
+            }, 500);
 
+            try {
                 const response = await fetch('/upload', {
                     method: 'POST',
                     body: formData
                 });
                 
-                clearInterval(fakeProgress);
+                clearInterval(progressPollInterval);
                 progressFill.style.width = '100%';
                 
                 const data = await response.json();

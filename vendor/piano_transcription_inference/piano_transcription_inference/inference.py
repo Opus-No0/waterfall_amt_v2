@@ -61,12 +61,13 @@ class PianoTranscription(object):
         else:
             print('Using CPU.')
 
-    def transcribe(self, audio, midi_path):
+    def transcribe(self, audio, midi_path, callback=None):
         """Transcribe an audio recording.
 
         Args:
           audio: (audio_samples,)
           midi_path: str, path to write out the transcribed MIDI.
+          callback: function(current, total) -> None
 
         Returns:
           transcribed_dict, dict: {'output_dict':, ..., 'est_note_events': ...}
@@ -86,7 +87,7 @@ class PianoTranscription(object):
         """(N, segment_samples)"""
 
         # Forward
-        output_dict = forward(self.model, segments, batch_size=1)
+        output_dict = forward(self.model, segments, batch_size=1, callback=callback)
         """{'reg_onset_output': (N, segment_frames, classes_num), ...}"""
 
         # Deframe to original length

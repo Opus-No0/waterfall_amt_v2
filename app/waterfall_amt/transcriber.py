@@ -437,6 +437,7 @@ def transcribe_audio_to_midi(
     min_note_duration: float = 0.02,
     enable_harmonic_filter: bool = False,
     remove_pedal: bool = False,
+    progress_callback: Optional[Callable[[int, int], None]] = None,
 ) -> Tuple[Path, dict]:
     """Transcribe an audio recording into a MIDI file.
 
@@ -454,6 +455,7 @@ def transcribe_audio_to_midi(
         min_note_duration: Minimum duration (seconds) for a note to be kept.
         enable_harmonic_filter: If True, run post-processing to remove likely overtone/harmonic ghosts.
         remove_pedal: If True, discard all pedal (sustain) events from the output MIDI.
+        progress_callback: function(current, total) -> None
 
     Returns:
         (midi_path, transcribed_dict)
@@ -508,8 +510,10 @@ def transcribe_audio_to_midi(
     print(f"[Transcriber] Tuning: onset={onset_threshold}, frame={frame_threshold}, min_dur={min_note_duration}s")
     transcriptor.onset_threshold = onset_threshold
     transcriptor.frame_threshold = frame_threshold
+    transcriptor.min_note_duration = min_note_duration # Note: upstream might not have this, but let's check. 
+    # Actually checking inference.py, it does NOT have min_note_duration. It's handled in post-proc here.
 
-    transcribed_dict = transcriptor.transcribe(audio, str(output_midi_path))
+    transcribed_dict = transcriptor.transcribe(audio, str(output_midi_path), callback=progress_callback)
 
     # [Post-Processing] 1. Filter out short notes (noise)
     notes = transcribed_dict.get("est_note_events", [])
@@ -583,3 +587,25 @@ def transcribe_audio_to_midi(
 
     print(f"[Transcriber] Wrote MIDI: {output_midi_path}")
     return output_midi_path, transcribed_dict
+
+
+def update_progress_proxy(progress_dict, task_id, current, total):
+    """Helper to update progress in a shared dictionary (multiprocessing friendly)."""
+    print(f"[Proxy] Updating progress for {task_id}: {current}/{total}")
+    if progress_dict is not None:
+        try:
+            # Calculate percentage for easier consumption
+            percent = 0
+            if total > 0:
+                percent = int((current / total) * 100)
+            
+            progress_dict[task_id] = {
+                "current": current, 
+                "total": total, 
+                "percent": percent,
+                "status": "processing"
+            }
+        except Exception as e:
+            print(f"Failed to update progress: {e}")
+    else:
+        print(f"[Proxy] progress_dict is None for {task_id}")

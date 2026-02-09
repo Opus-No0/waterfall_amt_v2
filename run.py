@@ -301,7 +301,7 @@ def main() -> int:
         print(f"Minimum visualization duration set to: {args.min_duration}s")
 
     # 4) Visualize
-    if not args.no_gui:
+    if not args.no_gui or args.save_video:
         try:
             run_visualizer(
                 midi_file=midi_path,

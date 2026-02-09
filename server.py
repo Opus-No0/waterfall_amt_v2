@@ -13,7 +13,7 @@ import sys
 PROJECT_ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(PROJECT_ROOT / "app"))
 
-from app.waterfall_amt.transcriber import transcribe_audio_to_midi, download_checkpoint
+from app.waterfall_amt.transcriber import transcribe_audio_to_midi, download_checkpoint, update_progress_proxy
 
 def get_audio_duration(path: Path) -> float:
     """Get duration of audio file in seconds using ffprobe."""
@@ -66,6 +66,15 @@ def get_audio_duration(path: Path) -> float:
     print(f"[Server] Warning: Could not determine duration for {path}")
     return 0.0
 
+# Define a wrapper for subprocess.run to be picklable/callable (Must be at top level)
+def run_video_gen(command, cwd):
+     return subprocess.run(
+        command, 
+        cwd=cwd,
+        capture_output=True,
+        text=True
+    )
+
 app = FastAPI()
 
 # 允许跨域（方便前端调试）
@@ -78,6 +87,16 @@ app.add_middleware(
 )
 
 import threading
+import concurrent.futures
+import functools
+import asyncio
+import multiprocessing
+
+# Global executor for parallel processing
+process_executor = None
+# Global manager for shared state
+manager = None
+task_progress = None
 
 # 确保模型存在 (Global State)
 CKPT_PATH = PROJECT_ROOT / "models" / "note_F1=0.9677_pedal_F1=0.9186.pth"
@@ -126,9 +145,39 @@ def background_download_model():
 
 @app.on_event("startup")
 async def startup_event():
+    global process_executor, manager, task_progress
+    
+    # Initialize Manager
+    manager = multiprocessing.Manager()
+    task_progress = manager.dict()
+
     # Start download in background
     t = threading.Thread(target=background_download_model, daemon=True)
     t.start()
+
+    # Initialize ProcessPoolExecutor
+    # Strategy: Detect available CPUs. If > 1, use parallel. If 1, use queue (executor with max_workers=1).
+    try:
+        # Try to use sched_getaffinity on Linux/Docker
+        workers = len(os.sched_getaffinity(0))
+    except AttributeError:
+        # Fallback for MacOS/Windows
+        workers = os.cpu_count() or 1
+    
+    # Ensure at least 1 worker
+    workers = max(1, workers)
+    
+    print(f"[Server] Initializing ProcessPoolExecutor with {workers} workers.")
+    print(f"[Server] Strategy: {'Parallel Processing' if workers > 1 else 'Queueing (Sequential)'}")
+    
+    process_executor = concurrent.futures.ProcessPoolExecutor(max_workers=workers)
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    if process_executor:
+        process_executor.shutdown(wait=True)
+    if manager:
+        manager.shutdown()
 
 # 输出目录
 OUTPUT_DIR = PROJECT_ROOT / "outputs_web"
@@ -144,6 +193,12 @@ async def get_model_status():
             "error": model_status.error_msg
         }
 
+@app.get("/task-status/{task_id}")
+async def get_task_status(task_id: str):
+    if task_progress is not None and task_id in task_progress:
+        return task_progress[task_id]
+    return {"status": "unknown", "current": 0, "total": 0, "percent": 0}
+
 @app.post("/upload")
 async def upload_audio(
     file: UploadFile = File(...),
@@ -151,7 +206,8 @@ async def upload_audio(
     frame_threshold: float = Form(0.3),
     min_note_duration: float = Form(0.02),
     enable_harmonic_filter: bool = Form(False),
-    remove_pedal: bool = Form(False)
+    remove_pedal: bool = Form(False),
+    upload_id: str = Form(None)
 ):
     """上传音频/MIDI 文件并处理"""
     # Check model status first
@@ -165,6 +221,16 @@ async def upload_audio(
          )
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    
+    # If upload_id is provided, initialize progress
+    progress_key = upload_id if upload_id else timestamp
+    print(f"[Server] Upload request received. ID: {upload_id}, Key: {progress_key}")
+    if task_progress is not None:
+        task_progress[progress_key] = {"current": 0, "total": 0, "percent": 0, "status": "pending"}
+        print(f"[Server] Initialized progress for key {progress_key}: {task_progress[progress_key]}")
+    else:
+        print("[Server] Error: task_progress is None!")
+    
     task_dir = OUTPUT_DIR / timestamp
     task_dir.mkdir(parents=True, exist_ok=True)
     
@@ -185,6 +251,10 @@ async def upload_audio(
             # 如果是 MIDI，直接重命名/复制为 transcribed.mid
             # 这样后续逻辑（生成视频）可以直接找到它
             shutil.copy(file_path, midi_path)
+            # Mark progress as done
+            if task_progress is not None:
+                task_progress[progress_key] = {"current": 100, "total": 100, "percent": 100, "status": "completed"}
+                
             # MIDI 文件没有对应的音频转录过程，也没有 JSON（除非我们解析它，但暂时跳过）
             return {
                 "status": "success", 
@@ -196,7 +266,13 @@ async def upload_audio(
         else:
             # 音频转录
             print(f"[Server] Transcribing with: onset={onset_threshold}, frame={frame_threshold}, min_dur={min_note_duration}, harm_filt={enable_harmonic_filter}, no_pedal={remove_pedal}")
-            transcribe_audio_to_midi(
+            
+            # Use run_in_executor to offload blocking task
+            loop = asyncio.get_running_loop()
+            
+            # Create a partial function with all arguments
+            task_func = functools.partial(
+                transcribe_audio_to_midi,
                 audio_path=file_path,
                 output_midi_path=midi_path,
                 device="auto",
@@ -206,9 +282,18 @@ async def upload_audio(
                 frame_threshold=frame_threshold,
                 min_note_duration=min_note_duration,
                 enable_harmonic_filter=enable_harmonic_filter,
-                remove_pedal=remove_pedal
+                remove_pedal=remove_pedal,
+                progress_callback=functools.partial(update_progress_proxy, task_progress, progress_key)
             )
             
+            print(f"[Server] Submitting task to executor...")
+            # If executor is busy (max_workers reached), this await will naturally wait (queue)
+            await loop.run_in_executor(process_executor, task_func)
+            
+            # Mark progress as done
+            if task_progress is not None:
+                task_progress[progress_key] = {"current": 100, "total": 100, "percent": 100, "status": "completed"}
+
             return {
                 "status": "success", 
                 "message": "Transcription complete",
@@ -219,8 +304,9 @@ async def upload_audio(
         
     except Exception as e:
         import traceback
-        traceback.print_exc()
-        return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
+        traceback_str = traceback.format_exc()
+        print(traceback_str)
+        return JSONResponse(status_code=500, content={"status": "error", "message": traceback_str})
 
 @app.post("/generate_video")
 async def generate_video(data: dict):
@@ -287,12 +373,15 @@ async def generate_video(data: dict):
     
     try:
         # 使用 subprocess 调用，cwd 设置为项目根目录
-        result = subprocess.run(
-            cmd, 
-            cwd=PROJECT_ROOT,
-            capture_output=True,
-            text=True
+        # Offload to executor to limit concurrency and avoid blocking event loop
+        loop = asyncio.get_running_loop()
+        
+        print(f"[Server] Submitting video generation to executor...")
+        result = await loop.run_in_executor(
+            process_executor, 
+            functools.partial(run_video_gen, cmd, PROJECT_ROOT)
         )
+
         if result.returncode != 0:
             print("Video generation failed:", result.stderr)
             return JSONResponse(status_code=500, content={"message": "Video generation failed", "details": result.stderr})
@@ -309,6 +398,18 @@ async def generate_video(data: dict):
 async def download_file(timestamp: str, filename: str):
     """下载生成的文件"""
     file_path = OUTPUT_DIR / timestamp / filename
+    if file_path.exists():
+        return FileResponse(file_path)
+    return JSONResponse(status_code=404, content={"message": "File not found"})
+
+@app.get("/demo")
+async def read_demo():
+    html_path = PROJECT_ROOT / "demo.html"
+    return FileResponse(html_path)
+
+@app.get("/demo_assets/{filename}")
+async def get_demo_asset(filename: str):
+    file_path = PROJECT_ROOT / "demo" / filename
     if file_path.exists():
         return FileResponse(file_path)
     return JSONResponse(status_code=404, content={"message": "File not found"})

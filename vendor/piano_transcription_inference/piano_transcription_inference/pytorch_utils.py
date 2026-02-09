@@ -24,13 +24,14 @@ def append_to_dict(dict, key, value):
         dict[key] = [value]
  
 
-def forward(model, x, batch_size):
+def forward(model, x, batch_size, callback=None):
     """Forward data to model in mini-batch. 
     
     Args: 
       model: object
       x: (N, segment_samples)
       batch_size: int
+      callback: function(current, total) -> None
 
     Returns:
       output_dict: dict, e.g. {
@@ -46,6 +47,8 @@ def forward(model, x, batch_size):
     total_segments = int(np.ceil(len(x) / batch_size))
     
     while True:
+        if callback:
+            callback(pointer, len(x))
         print('Segment {} / {}'.format(pointer, total_segments))
         if pointer >= len(x):
             break
