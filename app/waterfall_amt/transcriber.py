@@ -21,10 +21,19 @@ from __future__ import annotations
 import hashlib
 import os
 import time
+import math
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Tuple, Union
+from typing import Optional, Tuple, Union, List, Dict
+import sys
+
+# Ensure vendor libraries are importable
+_CURRENT_DIR = Path(__file__).resolve().parent
+_PROJECT_ROOT = _CURRENT_DIR.parent.parent
+_VENDOR_PATH = _PROJECT_ROOT / "vendor" / "piano_transcription_inference"
+if str(_VENDOR_PATH) not in sys.path:
+    sys.path.insert(0, str(_VENDOR_PATH))
 
 
 ZENODO_URL = (
@@ -245,12 +254,111 @@ def list_audio_devices() -> str:
     return "\n".join(lines)
 
 
+def _midi_note_to_hz(note: int) -> float:
+    """Convert MIDI note number to frequency in Hz."""
+    return 440.0 * (2.0 ** ((note - 69) / 12.0))
+
+
+def _filter_harmonics(
+    notes: List[Dict], 
+    time_tol: float = 0.05, 
+    freq_tol_cents: float = 50, 
+    velocity_ratio: float = 0.6
+) -> List[Dict]:
+    """
+    Remove likely harmonic overtones from the note list.
+    
+    Algorithm:
+    1. Sort notes by pitch (low to high).
+    2. For each note (potential fundamental), look for higher notes that start around the same time.
+    3. Check if the higher note's frequency is close to an integer multiple (2f, 3f, 4f) of the lower note.
+    4. If it is a harmonic AND its velocity is significantly lower, mark it for removal.
+    
+    Args:
+        notes: List of dicts {'start_time', 'end_time', 'note', 'velocity'}
+        time_tol: Tolerance in seconds for "simultaneous" start.
+        freq_tol_cents: Tolerance in cents for harmonic frequency matching.
+        velocity_ratio: If harmonic_velocity < fundamental_velocity * ratio, remove it.
+    
+    Returns:
+        Filtered list of notes.
+    """
+    if not notes:
+        return []
+
+    # Sort by start time first to optimize window search, but we need nested loops.
+    # Actually, let's just sort by pitch for the outer loop, but we need to find simultaneous notes.
+    # Better approach: Group by time windows? No, brute force on active set is safer for now.
+    # Given N is usually small (< few thousands), O(N^2) is acceptable for offline processing.
+    
+    # We'll use a set of indices to remove.
+    to_remove = set()
+    n_notes = len(notes)
+    
+    # Pre-calculate frequencies
+    freqs = [_midi_note_to_hz(n['midi_note']) for n in notes]
+    
+    for i in range(n_notes):
+        if i in to_remove:
+            continue
+            
+        note_i = notes[i]
+        f0 = freqs[i]
+        t_start_i = note_i['onset_time']
+        
+        # Check against all other notes
+        for j in range(n_notes):
+            if i == j: 
+                continue
+            if j in to_remove:
+                continue
+                
+            note_j = notes[j]
+            f1 = freqs[j]
+            t_start_j = note_j['onset_time']
+            
+            # 1. Must be higher pitch
+            if f1 <= f0:
+                continue
+                
+            # 2. Must start around same time (or note_j starts slightly later than note_i is okay too)
+            # Harmonics usually appear simultaneously with attack.
+            if abs(t_start_j - t_start_i) > time_tol:
+                continue
+                
+            # 3. Check harmonic relationship
+            # ratio f1/f0 should be close to integer (2, 3, 4...)
+            ratio = f1 / f0
+            nearest_harmonic = round(ratio)
+            
+            # We only care about 2nd, 3rd, 4th harmonics. Higher ones are rare or too weak.
+            if nearest_harmonic < 2 or nearest_harmonic > 6:
+                continue
+                
+            # Calculate deviation in cents: 1200 * log2(actual_ratio / integer_ratio)
+            deviation_cents = abs(1200 * math.log2(ratio / nearest_harmonic))
+            
+            if deviation_cents < freq_tol_cents:
+                # 4. Check velocity/loudness condition
+                # Overtone should be weaker than fundamental
+                if note_j['velocity'] < note_i['velocity'] * velocity_ratio:
+                    to_remove.add(j)
+                    # print(f"Removed harmonic: Note {note_j['midi_note']} (vel {note_j['velocity']}) is {nearest_harmonic}x of Note {note_i['midi_note']} (vel {note_i['velocity']})")
+
+    return [n for k, n in enumerate(notes) if k not in to_remove]
+
+
 def transcribe_audio_to_midi(
     audio_path: Union[str, Path],
     output_midi_path: Union[str, Path],
     device: str = "auto",
     checkpoint_path: Optional[Union[str, Path]] = None,
     save_debug_json: bool = True,
+    onset_threshold: float = 0.5,
+    frame_threshold: float = 0.3,
+    min_note_duration: float = 0.02,
+    enable_harmonic_filter: bool = False,
+    remove_pedal: bool = False,
 ) -> Tuple[Path, dict]:
     """Transcribe an audio recording into a MIDI file.
 
@@ -263,6 +371,11 @@ def transcribe_audio_to_midi(
         checkpoint_path: if None, will use a default path under user's home.
                          We recommend passing a project-local path.
         save_debug_json: if True, also write `<midi_path>.json` with note events.
+        onset_threshold: Threshold for note onset detection (0.0-1.0). Higher = fewer false positives.
+        frame_threshold: Threshold for frame activation (0.0-1.0). Higher = strictly stronger notes only.
+        min_note_duration: Minimum duration (seconds) for a note to be kept.
+        enable_harmonic_filter: If True, run post-processing to remove likely overtone/harmonic ghosts.
+        remove_pedal: If True, discard all pedal (sustain) events from the output MIDI.
 
     Returns:
         (midi_path, transcribed_dict)
@@ -309,12 +422,68 @@ def transcribe_audio_to_midi(
     transcriptor = PianoTranscription(device=device, checkpoint_path=str(ckpt) if ckpt else None)
 
     # [Tuning] Increase thresholds to reduce overtones/harmonics and false positives.
-    # Defaults were onset=0.3, frame=0.1.
     # Higher onset_threshold prevents faint harmonics from being detected as notes.
-    transcriptor.onset_threshold = 0.5
-    transcriptor.frame_threshold = 0.3
+    print(f"[Transcriber] Tuning: onset={onset_threshold}, frame={frame_threshold}, min_dur={min_note_duration}s")
+    transcriptor.onset_threshold = onset_threshold
+    transcriptor.frame_threshold = frame_threshold
 
     transcribed_dict = transcriptor.transcribe(audio, str(output_midi_path))
+
+    # [Post-Processing] 1. Filter out short notes (noise)
+    notes = transcribed_dict.get("est_note_events", [])
+    
+    # We will track if we modified the notes
+    modified = False
+
+    if min_note_duration > 0:
+        original_count = len(notes)
+        # notes structure: {'onset_time': float, 'offset_time': float, 'midi_note': int, 'velocity': int}
+        notes = [
+            n for n in notes 
+            if (n['offset_time'] - n['onset_time']) >= min_note_duration
+        ]
+        if len(notes) != original_count:
+            print(f"[Transcriber] Filtered {original_count - len(notes)} short notes (< {min_note_duration}s).")
+            modified = True
+
+    # [Post-Processing] 2. Harmonic/Overtone Suppression
+    if enable_harmonic_filter:
+        count_before_harm = len(notes)
+        print("[Transcriber] Running Smart Harmonic Filter...")
+        notes = _filter_harmonics(notes, velocity_ratio=0.6)
+        if len(notes) != count_before_harm:
+            print(f"[Transcriber] Harmonic Filter removed {count_before_harm - len(notes)} likely ghost overtones.")
+            modified = True
+
+    # If we modified anything, update the dict and re-write MIDI
+    if modified:
+        transcribed_dict["est_note_events"] = notes
+        # We must re-write the MIDI file because transcriptor.transcribe wrote the raw one
+        from vendor.piano_transcription_inference.piano_transcription_inference.utilities import write_events_to_midi
+        
+        pedal_events = transcribed_dict.get("est_pedal_events", [])
+        if remove_pedal:
+            pedal_events = []
+            print("[Transcriber] Removed all pedal events.")
+
+        write_events_to_midi(
+            start_time=0,
+            note_events=notes,
+            pedal_events=pedal_events,
+            midi_path=str(output_midi_path)
+        )
+        print(f"[Transcriber] Re-wrote filtered MIDI to: {output_midi_path}")
+    elif remove_pedal:
+        # If we didn't modify notes but requested remove_pedal, we still need to re-write
+        from vendor.piano_transcription_inference.piano_transcription_inference.utilities import write_events_to_midi
+        print("[Transcriber] Removed all pedal events.")
+        write_events_to_midi(
+            start_time=0,
+            note_events=notes,
+            pedal_events=[],
+            midi_path=str(output_midi_path)
+        )
+        print(f"[Transcriber] Re-wrote MIDI (no pedal) to: {output_midi_path}")
 
     if save_debug_json:
         try:

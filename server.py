@@ -3,7 +3,7 @@ import shutil
 import os
 import subprocess
 from pathlib import Path
-from fastapi import FastAPI, UploadFile, File, BackgroundTasks
+from fastapi import FastAPI, UploadFile, File, BackgroundTasks, Form
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime
@@ -88,7 +88,14 @@ OUTPUT_DIR = PROJECT_ROOT / "outputs_web"
 OUTPUT_DIR.mkdir(exist_ok=True)
 
 @app.post("/upload")
-async def upload_audio(file: UploadFile = File(...)):
+async def upload_audio(
+    file: UploadFile = File(...),
+    onset_threshold: float = Form(0.5),
+    frame_threshold: float = Form(0.3),
+    min_note_duration: float = Form(0.02),
+    enable_harmonic_filter: bool = Form(False),
+    remove_pedal: bool = Form(False)
+):
     """上传音频/MIDI 文件并处理"""
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     task_dir = OUTPUT_DIR / timestamp
@@ -121,12 +128,18 @@ async def upload_audio(file: UploadFile = File(...)):
             }
         else:
             # 音频转录
+            print(f"[Server] Transcribing with: onset={onset_threshold}, frame={frame_threshold}, min_dur={min_note_duration}, harm_filt={enable_harmonic_filter}, no_pedal={remove_pedal}")
             transcribe_audio_to_midi(
                 audio_path=file_path,
                 output_midi_path=midi_path,
                 device="auto",
                 checkpoint_path=CKPT_PATH,
-                save_debug_json=True
+                save_debug_json=True,
+                onset_threshold=onset_threshold,
+                frame_threshold=frame_threshold,
+                min_note_duration=min_note_duration,
+                enable_harmonic_filter=enable_harmonic_filter,
+                remove_pedal=remove_pedal
             )
             
             return {
@@ -138,6 +151,8 @@ async def upload_audio(file: UploadFile = File(...)):
             }
         
     except Exception as e:
+        import traceback
+        traceback.print_exc()
         return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
 
 @app.post("/generate_video")
@@ -156,6 +171,7 @@ async def generate_video(data: dict):
     theme = data.get("theme", "classic")
     speed = data.get("speed", 1.0)
     note_offset = data.get("note_offset", 0)
+    velocity_sensitivity = data.get("velocity_sensitivity", 1.0)
     
     if not timestamp or not audio_filename:
         return JSONResponse(status_code=400, content={"message": "Missing timestamp or audio_filename"})
@@ -163,8 +179,6 @@ async def generate_video(data: dict):
     task_dir = OUTPUT_DIR / timestamp
     midi_path = task_dir / "transcribed.mid"
     audio_path = task_dir / audio_filename
-    video_filename = f"output_{theme}_{speed}_{note_offset}.mp4"
-    video_path = task_dir / video_filename
     
     if not midi_path.exists() or not audio_path.exists():
         # 如果 audio_path 不存在，可能是纯 MIDI 模式，允许这种情况
@@ -179,8 +193,13 @@ async def generate_video(data: dict):
         duration = get_audio_duration(audio_path)
         print(f"Audio duration: {duration}s")
 
+    # Generate unique filename to avoid file lock issues on Windows
+    gen_id = datetime.now().strftime("%H%M%S")
+    video_filename = f"output_{theme}_{speed}_{note_offset}_{velocity_sensitivity}_{gen_id}.mp4"
+    video_path = task_dir / video_filename
+
     # 调用 run.py 生成视频
-    # 命令: python run.py --midi <midi> --input-audio <audio> --save-video <video> --theme <theme> --speed <speed> --note-offset <offset> --min-duration <dur> --no-gui
+    # 命令: python run.py --midi <midi> --input-audio <audio> --save-video <video> --theme <theme> --speed <speed> --note-offset <offset> --min-duration <dur> --velocity-sensitivity <sens> --no-gui
     cmd = [
         sys.executable, "run.py",
         "--midi", str(midi_path),
@@ -188,6 +207,7 @@ async def generate_video(data: dict):
         "--theme", str(theme),
         "--speed", str(speed),
         "--note-offset", str(note_offset),
+        "--velocity-sensitivity", str(velocity_sensitivity),
         "--min-duration", str(duration),
         "--no-gui"
     ]
@@ -206,13 +226,6 @@ async def generate_video(data: dict):
             capture_output=True,
             text=True
         )
-        
-        print("=== Run.py Output ===")
-        print(result.stdout)
-        print("=== Run.py Error ===")
-        print(result.stderr)
-        print("=====================")
-        
         if result.returncode != 0:
             print("Video generation failed:", result.stderr)
             return JSONResponse(status_code=500, content={"message": "Video generation failed", "details": result.stderr})
@@ -235,7 +248,11 @@ async def download_file(timestamp: str, filename: str):
 
 @app.get("/")
 async def read_index():
-    return FileResponse(PROJECT_ROOT / "index.html")
+    # Prefer waterfull_visualizer.html if it exists, otherwise index.html
+    html_path = PROJECT_ROOT / "waterfull_visualizer.html"
+    if not html_path.exists():
+        html_path = PROJECT_ROOT / "index.html"
+    return FileResponse(html_path)
 
 if __name__ == "__main__":
     import uvicorn

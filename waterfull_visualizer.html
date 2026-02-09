@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Waterfall AMT | Visual Poetry</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Space+Grotesk:wght@300;500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg-dark: #0a0a0c;
+            --glass-bg: rgba(30, 30, 35, 0.6);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --primary-gradient: linear-gradient(135deg, #bb86fc 0%, #7c4dff 100%);
+            --accent-cyan: #03dac6;
+            --text-primary: #ffffff;
+            --text-secondary: #a0a0a0;
+            --radius-lg: 16px;
+            --radius-md: 12px;
+            --shadow-glow: 0 0 20px rgba(124, 77, 255, 0.3);
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-primary);
+            margin: 0;
+            padding: 0;
+            min-height: 100vh;
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* Ambient Background */
+        .ambient-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            overflow: hidden;
+        }
+        
+        .orb {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(80px);
+            opacity: 0.4;
+            animation: float 20s infinite ease-in-out;
+        }
+        
+        .orb-1 {
+            width: 400px;
+            height: 400px;
+            background: #7c4dff;
+            top: -100px;
+            left: -100px;
+        }
+        
+        .orb-2 {
+            width: 500px;
+            height: 500px;
+            background: #03dac6;
+            bottom: -150px;
+            right: -100px;
+            animation-delay: -5s;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translate(0, 0); }
+            50% { transform: translate(30px, 50px); }
+        }
+
+        /* Layout */
+        .container {
+            width: 90%;
+            max-width: 900px;
+            margin: 60px auto;
+            display: flex;
+            flex-direction: column;
+            gap: 40px;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* Hero Section */
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 3.5rem;
+            font-weight: 700;
+            margin: 0;
+            background: linear-gradient(to right, #fff, #b0b0b0);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            letter-spacing: -1px;
+        }
+        
+        h1 span {
+            background: var(--primary-gradient);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+
+        .subtitle {
+            font-size: 1.2rem;
+            color: var(--text-secondary);
+            margin-top: 10px;
+            font-weight: 300;
+        }
+
+        /* Glass Cards */
+        .card {
+            background: var(--glass-bg);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: var(--radius-lg);
+            padding: 40px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .card:hover {
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 30px;
+            background: rgba(0,0,0,0.2);
+            padding: 5px;
+            border-radius: 30px;
+            width: fit-content;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        .tab-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            padding: 10px 25px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-family: 'Inter', sans-serif;
+            font-weight: 500;
+            transition: all 0.3s;
+        }
+
+        .tab-btn.active {
+            background: var(--primary-gradient);
+            color: #fff;
+            box-shadow: 0 4px 15px rgba(124, 77, 255, 0.4);
+        }
+
+        /* Upload Zone */
+        .upload-area {
+            border: 2px dashed rgba(255,255,255,0.2);
+            border-radius: var(--radius-md);
+            padding: 60px 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            background: rgba(255,255,255,0.02);
+        }
+
+        .upload-area:hover, .upload-area.dragover {
+            border-color: #bb86fc;
+            background: rgba(187, 134, 252, 0.05);
+            transform: scale(1.01);
+        }
+
+        .upload-icon {
+            font-size: 3rem;
+            margin-bottom: 15px;
+            filter: drop-shadow(0 0 10px rgba(255,255,255,0.2));
+        }
+        
+        .upload-text {
+            font-size: 1.1rem;
+            font-weight: 500;
+            margin-bottom: 5px;
+        }
+        
+        .upload-subtext {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+        }
+
+        /* Controls */
+        .section-title {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 1.4rem;
+            margin-top: 0;
+            margin-bottom: 25px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .control-group {
+            margin-bottom: 25px;
+        }
+        
+        .control-label {
+            display: block;
+            margin-bottom: 10px;
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+            font-weight: 500;
+        }
+
+        /* Custom Range Slider */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #fff;
+            cursor: pointer;
+            margin-top: -8px;
+            box-shadow: 0 0 10px rgba(255,255,255,0.5);
+        }
+        
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: rgba(255,255,255,0.1);
+            border-radius: 2px;
+        }
+
+        /* Visual Theme Selector */
+        .theme-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+            gap: 15px;
+        }
+
+        .theme-option {
+            height: 80px;
+            border-radius: var(--radius-md);
+            cursor: pointer;
+            position: relative;
+            border: 2px solid transparent;
+            transition: all 0.3s;
+            overflow: hidden;
+        }
+
+        .theme-option.active {
+            border-color: #fff;
+            box-shadow: 0 0 15px rgba(255,255,255,0.3);
+            transform: translateY(-2px);
+        }
+
+        .theme-name {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background: rgba(0,0,0,0.6);
+            color: #fff;
+            font-size: 0.8rem;
+            text-align: center;
+            padding: 5px 0;
+        }
+
+        /* Theme Previews */
+        .theme-classic { background: linear-gradient(45deg, #2b32b2, #1488cc); }
+        .theme-fire { background: linear-gradient(45deg, #f12711, #f5af19); }
+        .theme-ice { background: linear-gradient(45deg, #1cb5e0, #000046); }
+        .theme-nature { background: linear-gradient(45deg, #11998e, #38ef7d); }
+        .theme-pink { background: linear-gradient(45deg, #834d9b, #d04ed6); }
+
+        /* Button */
+        .btn {
+            background: var(--primary-gradient);
+            border: none;
+            color: #fff;
+            padding: 16px 30px;
+            font-size: 1.1rem;
+            border-radius: 50px;
+            cursor: pointer;
+            font-family: 'Space Grotesk', sans-serif;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            transition: all 0.3s;
+            box-shadow: 0 5px 20px rgba(124, 77, 255, 0.4);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(124, 77, 255, 0.6);
+        }
+
+        .btn:disabled {
+            background: #444;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+        
+        .btn-secondary {
+            background: rgba(255,255,255,0.1);
+            box-shadow: none;
+            text-decoration: none;
+            display: inline-block;
+        }
+        .btn-secondary:hover {
+            background: rgba(255,255,255,0.2);
+        }
+
+        /* Loading & Status */
+        .progress-container {
+            margin-top: 30px;
+        }
+
+        .progress-bar {
+            height: 6px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 3px;
+            overflow: hidden;
+            margin-bottom: 10px;
+            display: none;
+        }
+        
+        .progress-bar.show { display: block; }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--primary-gradient);
+            width: 0%;
+            transition: width 0.3s ease;
+            box-shadow: 0 0 10px rgba(187, 134, 252, 0.7);
+        }
+
+        .status-text {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 1rem;
+            color: var(--accent-cyan);
+            min-height: 24px;
+            text-align: center;
+        }
+
+        /* Video Output */
+        .video-wrapper {
+            border-radius: var(--radius-lg);
+            overflow: hidden;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+            border: 1px solid rgba(255,255,255,0.1);
+            margin-top: 20px;
+            background: #000;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+        
+        .video-wrapper.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        
+        /* Dynamic Glow based on theme */
+        .glow-classic { box-shadow: 0 0 40px rgba(20, 136, 204, 0.4); }
+        .glow-fire { box-shadow: 0 0 40px rgba(245, 175, 25, 0.4); }
+        .glow-ice { box-shadow: 0 0 40px rgba(28, 181, 224, 0.4); }
+        .glow-nature { box-shadow: 0 0 40px rgba(56, 239, 125, 0.4); }
+        .glow-pink { box-shadow: 0 0 40px rgba(208, 78, 214, 0.4); }
+
+        video { width: 100%; display: block; }
+
+        /* Hidden but functional */
+        #fileInput, #themeSelect { display: none; }
+        
+        /* Advanced Settings Toggle */
+        .settings-toggle {
+            text-align: center;
+            margin-top: 20px;
+            cursor: pointer;
+            color: var(--text-secondary);
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+        }
+        
+        .advanced-panel {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.5s ease;
+            opacity: 0;
+        }
+        
+        .advanced-panel.open {
+            max-height: 500px;
+            opacity: 1;
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="ambient-bg">
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+    </div>
+
+    <header>
+        <h1>Waterfall <span>AMT</span></h1>
+        <p class="subtitle">Turn Your Audio into Visual Poetry</p>
+    </header>
+
+    <div class="container">
+        
+        <!-- Step 1: Upload -->
+        <div class="card" id="step1">
+            <div class="tabs">
+                <button class="tab-btn active" onclick="switchTab('upload')">Upload File</button>
+                <button class="tab-btn" onclick="switchTab('record')">Record Mic</button>
+            </div>
+
+            <div class="upload-area active" id="uploadZone">
+                <div class="upload-icon">🎵</div>
+                <div class="upload-text">Drop your audio or MIDI file here</div>
+                <div class="upload-subtext">Supports MP3, WAV, FLAC, MIDI (Max 20MB)</div>
+                <input type="file" id="fileInput" accept=".mp3,.wav,.flac,.mid,.midi">
+            </div>
+            
+            <div class="record-area" id="recordZone" style="display: none; text-align: center; padding: 40px;">
+                <div class="timer" id="recordTimer" style="font-size: 3rem; font-family: 'Space Grotesk'; margin-bottom: 20px;">00:00</div>
+                <button class="btn" id="recordBtn" style="background: #ff4b4b;">Start Recording</button>
+                <p style="margin-top: 20px; color: var(--text-secondary);">Capture your inspiration instantly</p>
+            </div>
+            
+            <div class="progress-container">
+                <div class="status-text" id="statusText">Waiting for input...</div>
+                <div class="progress-bar" id="progressBar">
+                    <div class="progress-fill" id="progressFill"></div>
+                </div>
+            </div>
+
+            <!-- Advanced Settings (Collapsible) -->
+            <div class="settings-toggle" onclick="toggleAdvanced()">
+                <span>⚙️ Audio Processing Settings</span>
+                <span id="toggle-arrow">▼</span>
+            </div>
+            
+            <div class="advanced-panel" id="advancedSettings">
+                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 20px; margin-bottom: 20px;">
+                    <div>
+                        <label class="control-label" title="Higher values ignore softer notes/overtones">Onset Thresh: <span id="onset-val" style="color:#fff">0.5</span></label>
+                        <input type="range" id="onset-thresh" min="0.1" max="0.9" step="0.05" value="0.5" oninput="document.getElementById('onset-val').innerText = this.value">
+                    </div>
+                    <div>
+                        <label class="control-label" title="Higher values require stronger sustain">Frame Thresh: <span id="frame-val" style="color:#fff">0.3</span></label>
+                        <input type="range" id="frame-thresh" min="0.1" max="0.9" step="0.05" value="0.3" oninput="document.getElementById('frame-val').innerText = this.value">
+                    </div>
+                    <div>
+                        <label class="control-label" title="Filter out notes shorter than this (seconds)">Min Dur: <span id="dur-val" style="color:#fff">0.02</span>s</label>
+                        <input type="range" id="min-dur" min="0.0" max="0.2" step="0.01" value="0.02" oninput="document.getElementById('dur-val').innerText = this.value">
+                    </div>
+                </div>
+                
+                <div style="display: flex; gap: 30px; flex-wrap: wrap;">
+                     <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
+                        <input type="checkbox" id="harm-filt" style="accent-color: #bb86fc;">
+                        <span style="font-size: 0.9rem;">✨ Smart Harmonic Filter</span>
+                    </label>
+                     <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
+                        <input type="checkbox" id="no-pedal" style="accent-color: #bb86fc;">
+                        <span style="font-size: 0.9rem;">🦶 Remove Pedal (Dry Mode)</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 2: Configure & Generate (Hidden initially) -->
+        <div class="card" id="step2" style="display: none; opacity: 0; transform: translateY(20px); transition: all 0.5s;">
+            <div class="section-title">
+                <span>🎨</span> Customize Visualization
+            </div>
+            
+            <div class="control-group">
+                <label class="control-label">Visual Theme</label>
+                <!-- Hidden Select for JS Compatibility -->
+                <select id="themeSelect">
+                    <option value="classic">Classic</option>
+                    <option value="fire">Fire</option>
+                    <option value="ice">Ice</option>
+                    <option value="nature">Nature</option>
+                    <option value="pink">Pink</option>
+                </select>
+                
+                <!-- Visual Selector -->
+                <div class="theme-grid">
+                    <div class="theme-option theme-classic active" onclick="selectTheme('classic', this)">
+                        <div class="theme-name">Classic</div>
+                    </div>
+                    <div class="theme-option theme-fire" onclick="selectTheme('fire', this)">
+                        <div class="theme-name">Fire</div>
+                    </div>
+                    <div class="theme-option theme-ice" onclick="selectTheme('ice', this)">
+                        <div class="theme-name">Ice</div>
+                    </div>
+                    <div class="theme-option theme-nature" onclick="selectTheme('nature', this)">
+                        <div class="theme-name">Nature</div>
+                    </div>
+                    <div class="theme-option theme-pink" onclick="selectTheme('pink', this)">
+                        <div class="theme-name">Pink</div>
+                    </div>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 30px;">
+                <div class="control-group">
+                    <label class="control-label">Fall Speed: <span id="speedValue" style="color:#fff">1.0x</span></label>
+                    <input type="range" id="speedRange" min="0.5" max="3.0" step="0.1" value="1.0">
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label">Pitch Shift: <span id="pitchValue" style="color:#fff">0</span></label>
+                    <input type="range" id="pitchRange" min="-12" max="12" step="1" value="0">
+                </div>
+
+                <div class="control-group" style="grid-column: span 2;">
+                    <label class="control-label" title="Adjust brightness and particle amount based on note velocity">Velocity Sensitivity (Brightness/Particles): <span id="velSensValue" style="color:#fff">1.0x</span></label>
+                    <input type="range" id="velSensRange" min="0.5" max="2.0" step="0.1" value="1.0">
+                </div>
+            </div>
+
+            <button id="generateBtn" class="btn" style="width: 100%; margin-top: 10px;">
+                Render 4K Video
+            </button>
+        </div>
+
+        <!-- Step 3: Result -->
+        <div class="card" id="step3" style="display: none;">
+            <div class="section-title">
+                <span>🎬</span> Your Masterpiece
+            </div>
+            <div class="video-wrapper" id="videoContainer">
+                <video id="resultVideo" controls></video>
+            </div>
+            <div style="margin-top: 30px; text-align: center;">
+                <a id="downloadLink" href="#" class="btn btn-secondary" download>
+                    ⬇️ Download Video
+                </a>
+                <button class="btn btn-secondary" onclick="backToSettings()" style="margin-left: 10px;">
+                    ↩️ Adjust Settings
+                </button>
+                <button class="btn btn-secondary" onclick="location.reload()" style="margin-left: 10px;">
+                    🔄 Start Over
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // State
+        let currentTimestamp = null;
+        let currentAudioFilename = null;
+        let isRecording = false;
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let timerInterval = null;
+        let recordStartTime = null;
+        let loadingInterval = null;
+
+        // Elements
+        const uploadZone = document.getElementById('uploadZone');
+        const fileInput = document.getElementById('fileInput');
+        const statusText = document.getElementById('statusText');
+        const progressBar = document.getElementById('progressBar');
+        const progressFill = document.getElementById('progressFill');
+        
+        const recordBtn = document.getElementById('recordBtn');
+        const recordTimer = document.getElementById('recordTimer');
+
+        const step2 = document.getElementById('step2');
+        const themeSelect = document.getElementById('themeSelect');
+        const speedRange = document.getElementById('speedRange');
+        const speedValue = document.getElementById('speedValue');
+        const pitchRange = document.getElementById('pitchRange');
+        const pitchValue = document.getElementById('pitchValue');
+        const velSensRange = document.getElementById('velSensRange');
+        const velSensValue = document.getElementById('velSensValue');
+        const generateBtn = document.getElementById('generateBtn');
+
+        const step3 = document.getElementById('step3');
+        const videoContainer = document.getElementById('videoContainer');
+        const resultVideo = document.getElementById('resultVideo');
+        const downloadLink = document.getElementById('downloadLink');
+
+        // Loading Messages
+        const loadingMessages = [
+            "Initializing Neural Network...",
+            "Analyzing Audio Spectrum...",
+            "Detecting Onsets & Transients...",
+            "Filtering Harmonic Overtones...",
+            "Constructing MIDI Events...",
+            "Optimizing Note Velocities..."
+        ];
+
+        // UI Helpers
+        function toggleAdvanced() {
+            const panel = document.getElementById('advancedSettings');
+            panel.classList.toggle('open');
+            const arrow = document.getElementById('toggle-arrow');
+            arrow.style.transform = panel.classList.contains('open') ? 'rotate(180deg)' : 'rotate(0deg)';
+        }
+
+        function selectTheme(theme, el) {
+            // Update hidden select
+            themeSelect.value = theme;
+            
+            // Update visual selection
+            document.querySelectorAll('.theme-option').forEach(opt => opt.classList.remove('active'));
+            el.classList.add('active');
+            
+            // Update glow effect preview if video is showing
+            if (videoContainer.classList.contains('show')) {
+                videoContainer.className = `video-wrapper show glow-${theme}`;
+            }
+        }
+
+        function startLoadingText() {
+            let i = 0;
+            statusText.innerText = loadingMessages[0];
+            loadingInterval = setInterval(() => {
+                i = (i + 1) % loadingMessages.length;
+                statusText.innerText = loadingMessages[i];
+            }, 1500);
+        }
+
+        function stopLoadingText(finalMsg) {
+            clearInterval(loadingInterval);
+            statusText.innerText = finalMsg;
+        }
+
+        // Tab switching
+        window.switchTab = (tabName) => {
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            
+            if (tabName === 'upload') {
+                document.querySelector('.tab-btn:first-child').classList.add('active');
+                document.getElementById('uploadZone').style.display = 'block';
+                document.getElementById('recordZone').style.display = 'none';
+            } else {
+                document.querySelector('.tab-btn:last-child').classList.add('active');
+                document.getElementById('uploadZone').style.display = 'none';
+                document.getElementById('recordZone').style.display = 'block';
+            }
+        };
+
+        // Drag & Drop
+        uploadZone.addEventListener('click', () => fileInput.click());
+        uploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZone.classList.add('dragover');
+        });
+        uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            if (e.dataTransfer.files.length) {
+                handleUpload(e.dataTransfer.files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length) handleUpload(e.target.files[0]);
+        });
+
+        // Recording Logic
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            recordBtn.addEventListener('click', async () => {
+                if (!isRecording) {
+                    // Start
+                    try {
+                        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                        mediaRecorder = new MediaRecorder(stream);
+                        audioChunks = [];
+                        mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+                        mediaRecorder.onstop = () => {
+                            const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
+                            const file = new File([audioBlob], "recording.wav", { type: 'audio/wav' });
+                            handleUpload(file);
+                        };
+                        mediaRecorder.start();
+                        isRecording = true;
+                        recordBtn.innerText = "Stop Recording";
+                        recordBtn.style.background = "#333";
+                        
+                        recordStartTime = Date.now();
+                        timerInterval = setInterval(() => {
+                            const diff = Math.floor((Date.now() - recordStartTime) / 1000);
+                            const m = Math.floor(diff / 60).toString().padStart(2, '0');
+                            const s = (diff % 60).toString().padStart(2, '0');
+                            recordTimer.innerText = `${m}:${s}`;
+                        }, 1000);
+                        
+                    } catch (err) {
+                        alert("Mic access denied: " + err);
+                    }
+                } else {
+                    // Stop
+                    mediaRecorder.stop();
+                    isRecording = false;
+                    recordBtn.innerText = "Start Recording";
+                    recordBtn.style.background = "#ff4b4b";
+                    clearInterval(timerInterval);
+                }
+            });
+        } else {
+            recordBtn.disabled = true;
+            recordBtn.innerText = "Mic Not Supported";
+        }
+
+        // Upload Handler
+        async function handleUpload(file) {
+            // UI Reset
+            progressBar.classList.add('show');
+            progressFill.style.width = '0%';
+            startLoadingText();
+            
+            const formData = new FormData();
+            formData.append('file', file);
+            
+            // Append settings
+            formData.append('onset_threshold', document.getElementById('onset-thresh').value);
+            formData.append('frame_threshold', document.getElementById('frame-thresh').value);
+            formData.append('min_note_duration', document.getElementById('min-dur').value);
+            formData.append('enable_harmonic_filter', document.getElementById('harm-filt').checked);
+            formData.append('remove_pedal', document.getElementById('no-pedal').checked);
+
+            try {
+                // Simulated progress for UX
+                let p = 0;
+                const fakeProgress = setInterval(() => {
+                    if (p < 90) {
+                        p += Math.random() * 5;
+                        progressFill.style.width = Math.min(p, 90) + '%';
+                    }
+                }, 200);
+
+                const response = await fetch('http://localhost:8000/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                clearInterval(fakeProgress);
+                progressFill.style.width = '100%';
+                
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    stopLoadingText("Analysis Complete!");
+                    
+                    // Parse URL to get timestamp
+                    // url format: /download/{timestamp}/transcribed.mid
+                    const parts = data.midi_url.split('/');
+                    currentTimestamp = parts[2];
+                    currentAudioFilename = file.name;
+                    if (data.is_midi_input) currentAudioFilename = "input.mid"; // Special handling for MIDI
+                    
+                    // Show Step 2 with animation
+                    setTimeout(() => {
+                        step2.style.display = 'block';
+                        // Trigger reflow
+                        void step2.offsetWidth;
+                        step2.style.opacity = '1';
+                        step2.style.transform = 'translateY(0)';
+                        
+                        // Scroll to step 2
+                        step2.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }, 500);
+                    
+                } else {
+                    stopLoadingText("Error: " + data.message);
+                    progressBar.style.backgroundColor = '#ff4b4b';
+                }
+                
+            } catch (err) {
+                stopLoadingText("Upload Failed");
+                console.error(err);
+            }
+        }
+
+        // Generate Video
+        generateBtn.addEventListener('click', async () => {
+            generateBtn.disabled = true;
+            generateBtn.innerText = "Rendering Video (This may take a while)...";
+            
+            const theme = themeSelect.value;
+            const speed = speedRange.value;
+            const noteOffset = pitchRange.value;
+            const velocitySensitivity = velSensRange.value;
+            
+            try {
+                const response = await fetch('http://localhost:8000/generate_video', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        timestamp: currentTimestamp,
+                        audio_filename: currentAudioFilename,
+                        theme: theme,
+                        speed: parseFloat(speed),
+                        note_offset: parseInt(noteOffset),
+                        velocity_sensitivity: parseFloat(velocitySensitivity)
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    generateBtn.innerText = "Render Complete!";
+                    step3.style.display = 'block';
+                    
+                    // Setup video
+                    resultVideo.src = "http://localhost:8000" + data.video_url;
+                    downloadLink.href = "http://localhost:8000" + data.video_url;
+                    
+                    // Show with glow effect
+                    videoContainer.className = `video-wrapper show glow-${theme}`;
+                    resultVideo.play();
+                    
+                    step3.scrollIntoView({ behavior: 'smooth' });
+                } else {
+                    generateBtn.innerText = "Generation Failed";
+                    alert(data.message);
+                }
+                
+            } catch (err) {
+                generateBtn.innerText = "Error";
+                console.error(err);
+            }
+            
+            generateBtn.disabled = false;
+        });
+
+        // Sliders live update
+        speedRange.addEventListener('input', (e) => speedValue.innerText = e.target.value + 'x');
+        pitchRange.addEventListener('input', (e) => {
+            const val = e.target.value;
+            pitchValue.innerText = val > 0 ? `+${val}` : val;
+        });
+        velSensRange.addEventListener('input', (e) => velSensValue.innerText = e.target.value + 'x');
+
+        // Back to Settings
+        function backToSettings() {
+            step3.style.display = 'none';
+            resultVideo.pause();
+            generateBtn.innerText = "Render 4K Video";
+            generateBtn.disabled = false;
+            step2.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+    </script>
+</body>
+</html>
