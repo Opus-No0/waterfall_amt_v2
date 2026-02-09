@@ -425,9 +425,122 @@
             border-top: 1px solid rgba(255,255,255,0.1);
         }
 
+        /* Model Init Overlay */
+        .model-init-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(5, 5, 8, 0.95);
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            backdrop-filter: blur(15px);
+            transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .model-content-wrapper {
+            text-align: center;
+            animation: fadeIn Up 0.8s ease-out;
+        }
+
+        .model-loader-container {
+            width: 400px;
+            margin: 30px auto;
+            position: relative;
+        }
+
+        .loader-bar-bg {
+            width: 100%;
+            height: 8px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 4px;
+            overflow: hidden;
+            box-shadow: inset 0 1px 3px rgba(0,0,0,0.3);
+        }
+
+        .loader-bar-fill {
+            height: 100%;
+            background: var(--primary-gradient);
+            width: 0%;
+            transition: width 0.2s linear;
+            box-shadow: 0 0 20px rgba(124, 77, 255, 0.5);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .loader-bar-fill::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            right: 0;
+            background: linear-gradient(
+                90deg,
+                rgba(255,255,255,0) 0%,
+                rgba(255,255,255,0.3) 50%,
+                rgba(255,255,255,0) 100%
+            );
+            transform: translateX(-100%);
+            animation: shimmer 1.5s infinite;
+        }
+
+        @keyframes shimmer {
+            100% { transform: translateX(100%); }
+        }
+
+        .model-status-title {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 2rem;
+            margin-bottom: 10px;
+            font-weight: 700;
+            background: linear-gradient(to right, #fff, #b3b3b3);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.5px;
+        }
+        
+        .model-detail-text {
+            font-size: 1rem;
+            color: var(--text-secondary);
+            font-family: 'Inter', sans-serif;
+            margin-top: 10px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .logo-icon {
+            font-size: 3rem;
+            margin-bottom: 20px;
+            animation: pulse 2s infinite ease-in-out;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.8; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.1); text-shadow: 0 0 30px rgba(124, 77, 255, 0.6); }
+        }
+
     </style>
 </head>
 <body>
+
+    <!-- Model Initialization Overlay -->
+    <div id="model-init-overlay" class="model-init-overlay">
+        <div class="model-content-wrapper">
+            <div class="logo-icon">🎹</div>
+            <div id="model-status-text" class="model-status-title">Initializing Core System</div>
+            <div class="model-loader-container">
+                <div class="loader-bar-bg">
+                    <div id="model-progress-bar" class="loader-bar-fill"></div>
+                </div>
+            </div>
+            <div id="model-detail-text" class="model-detail-text">Connecting to neural engine...</div>
+        </div>
+    </div>
 
     <div class="ambient-bg">
         <div class="orb orb-1"></div>
@@ -773,7 +886,7 @@
                     }
                 }, 200);
 
-                const response = await fetch('http://localhost:8000/upload', {
+                const response = await fetch('/upload', {
                     method: 'POST',
                     body: formData
                 });
@@ -827,7 +940,7 @@
             const velocitySensitivity = velSensRange.value;
             
             try {
-                const response = await fetch('http://localhost:8000/generate_video', {
+                const response = await fetch('/generate_video', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -847,8 +960,8 @@
                     step3.style.display = 'block';
                     
                     // Setup video
-                    resultVideo.src = "http://localhost:8000" + data.video_url;
-                    downloadLink.href = "http://localhost:8000" + data.video_url;
+                    resultVideo.src = data.video_url;
+                    downloadLink.href = data.video_url;
                     
                     // Show with glow effect
                     videoContainer.className = `video-wrapper show glow-${theme}`;
@@ -884,6 +997,57 @@
             generateBtn.disabled = false;
             step2.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
+
+        // Check model status
+        function checkModelStatus() {
+            fetch('/model-status')
+                .then(response => response.json())
+                .then(data => {
+                    const overlay = document.getElementById('model-init-overlay');
+                    const progressBar = document.getElementById('model-progress-bar');
+                    const statusText = document.getElementById('model-status-text');
+                    const detailText = document.getElementById('model-detail-text');
+
+                    if (!overlay) return; // Guard in case overlay is removed
+
+                    if (data.status === 'ready') {
+                        overlay.style.opacity = '0';
+                        setTimeout(() => {
+                            overlay.style.display = 'none';
+                        }, 600);
+                    } else if (data.status === 'downloading') {
+                        const progress = data.progress || 0;
+                        const total = data.total || 0;
+                        const percent = total > 0 ? Math.round((progress / total) * 100) : 0;
+                        
+                        const progressMB = (progress / (1024 * 1024)).toFixed(1);
+                        const totalMB = (total / (1024 * 1024)).toFixed(1);
+
+                        progressBar.style.width = percent + '%';
+                        statusText.innerText = `Downloading Model... ${percent}%`;
+                        detailText.innerText = `${progressMB} MB / ${totalMB} MB`;
+                        
+                        setTimeout(checkModelStatus, 500);
+                    } else if (data.status === 'error') {
+                        progressBar.style.backgroundColor = '#ff4b4b';
+                        statusText.innerText = 'Initialization Error';
+                        detailText.innerText = data.error || data.message || "Unknown error occurred";
+                        detailText.style.color = '#ff4b4b';
+                    } else {
+                        // initializing or unknown
+                        statusText.innerText = 'Initializing...';
+                        detailText.innerText = 'Preparing environment...';
+                        setTimeout(checkModelStatus, 1000);
+                    }
+                })
+                .catch(err => {
+                    console.error('Error checking model status:', err);
+                    setTimeout(checkModelStatus, 2000);
+                });
+        }
+
+        // Start checking on load
+        document.addEventListener('DOMContentLoaded', checkModelStatus);
 
     </script>
 </body>
