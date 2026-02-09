@@ -22,6 +22,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     libsndfile1 \
     libasound2-dev \
+    fluidsynth \
+    fluid-soundfont-gm \
+    fonts-freefont-ttf \
+    libportaudio2 \
+    libgl1 \
     && rm -rf /var/lib/apt/lists/*
 
 # 复制项目文件
