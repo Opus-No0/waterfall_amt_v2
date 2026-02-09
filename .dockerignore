@@ -1,0 +1,20 @@
+# 忽略 Git 文件
+.git
+.gitignore
+
+# 忽略 Python 缓存和虚拟环境
+__pycache__
+*.pyc
+.venv
+venv
+env
+
+# 忽略临时文件和输出
+outputs
+outputs_web
+*.log
+.DS_Store
+
+# 忽略 IDE 配置
+.idea
+.vscode

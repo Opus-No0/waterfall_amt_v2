@@ -86,10 +86,7 @@ python run.py --audio /path/to/piano.wav
 - `./outputs/<时间戳>/transcribed.mid`
 - `./outputs/<时间戳>/transcribed.mid.json`
 
-如果你想直接在前端运行的话，可以打开index.html或在终端输入:
-```bash
-python server.py
-```
+
 
 ---
 
@@ -182,6 +179,35 @@ python run.py --audio /path/to/piano.wav --note-offset 1
 ```
 
 默认 `--note-offset 0`。
+
+---
+
+## 7) Web 可视化界面 (交互式)
+
+除了命令行工具 `run.py`，本项目还提供了一个基于 Web 的图形界面，方便直接在浏览器中操作。
+
+### 启动方式
+
+```bash
+python server.py
+```
+
+### 功能特点
+1. **自动启动**：运行脚本后会自动打开浏览器访问 `http://localhost:7860`。
+2. **拖拽上传**：直接将音频文件拖入网页即可开始处理。
+3. **在线预览**：处理完成后，可以直接在网页上播放生成的瀑布流视频。
+4. **结果下载**：支持下载生成的视频文件。
+
+### 依赖说明
+Web 界面需要额外的 Python 库（已包含在 `requirements.txt` 中）：
+- `fastapi`
+- `uvicorn`
+- `python-multipart`
+
+如果启动报错，请确保已安装这些依赖：
+```bash
+pip install fastapi uvicorn python-multipart
+```
 
 ---
 

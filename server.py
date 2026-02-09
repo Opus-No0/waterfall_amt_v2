@@ -77,15 +77,72 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# 确保模型存在
+import threading
+
+# 确保模型存在 (Global State)
 CKPT_PATH = PROJECT_ROOT / "models" / "note_F1=0.9677_pedal_F1=0.9186.pth"
-if not CKPT_PATH.exists():
-    print("Downloading model checkpoint...")
-    download_checkpoint(CKPT_PATH)
+
+class ModelStatus:
+    def __init__(self):
+        self.status = "init"  # init, downloading, ready, error
+        self.progress = 0
+        self.total = 0
+        self.error_msg = ""
+        self.lock = threading.Lock()
+
+    def set_downloading(self, downloaded, total):
+        with self.lock:
+            self.status = "downloading"
+            self.progress = downloaded
+            self.total = total
+    
+    def set_ready(self):
+        with self.lock:
+            self.status = "ready"
+            self.progress = self.total
+    
+    def set_error(self, msg):
+        with self.lock:
+            self.status = "error"
+            self.error_msg = msg
+
+model_status = ModelStatus()
+
+def background_download_model():
+    """Background task to download model"""
+    if CKPT_PATH.exists():
+        # Check size quickly first? Or rely on download_checkpoint logic
+        pass
+
+    try:
+        def progress_cb(downloaded, total):
+            model_status.set_downloading(downloaded, total)
+
+        download_checkpoint(CKPT_PATH, progress_callback=progress_cb)
+        model_status.set_ready()
+    except Exception as e:
+        print(f"Model download failed: {e}")
+        model_status.set_error(str(e))
+
+@app.on_event("startup")
+async def startup_event():
+    # Start download in background
+    t = threading.Thread(target=background_download_model, daemon=True)
+    t.start()
 
 # 输出目录
 OUTPUT_DIR = PROJECT_ROOT / "outputs_web"
 OUTPUT_DIR.mkdir(exist_ok=True)
+
+@app.get("/model-status")
+async def get_model_status():
+    with model_status.lock:
+        return {
+            "status": model_status.status,
+            "progress": model_status.progress,
+            "total": model_status.total,
+            "error": model_status.error_msg
+        }
 
 @app.post("/upload")
 async def upload_audio(
@@ -97,6 +154,16 @@ async def upload_audio(
     remove_pedal: bool = Form(False)
 ):
     """上传音频/MIDI 文件并处理"""
+    # Check model status first
+    if model_status.status != "ready":
+         return JSONResponse(
+             status_code=503, 
+             content={
+                 "status": "error", 
+                 "message": f"Model is not ready (current status: {model_status.status}). Please wait."
+             }
+         )
+
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     task_dir = OUTPUT_DIR / timestamp
     task_dir.mkdir(parents=True, exist_ok=True)
@@ -262,8 +329,8 @@ if __name__ == "__main__":
 
     def open_browser():
         time.sleep(1.5)
-        webbrowser.open("http://localhost:8000")
+        webbrowser.open("http://localhost:7860")
 
     threading.Thread(target=open_browser, daemon=True).start()
-    print("Starting Web Server at http://localhost:8000")
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    print("Starting Web Server at http://localhost:7860")
+    uvicorn.run(app, host="0.0.0.0", port=7860)

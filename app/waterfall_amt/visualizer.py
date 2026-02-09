@@ -531,20 +531,30 @@ def run_visualizer(
     # Check ffmpeg availability if saving video
     ffmpeg_cmd = "ffmpeg"
     if save_video:
-        if not shutil.which(ffmpeg_cmd):
-            # Try imageio-ffmpeg
+        # 1. Try explicit system path first (common in Docker/Linux)
+        # This avoids using Conda's crippled ffmpeg which often lacks libx264
+        if os.path.exists("/usr/bin/ffmpeg"):
+            ffmpeg_cmd = "/usr/bin/ffmpeg"
+        # 2. Fallback to PATH lookup
+        elif not shutil.which(ffmpeg_cmd):
+            # 3. Try imageio-ffmpeg as last resort
             try:
                 import imageio_ffmpeg
                 ffmpeg_cmd = imageio_ffmpeg.get_ffmpeg_exe()
             except ImportError:
                 print("[Visualizer] Error: ffmpeg not found. Please install ffmpeg or imageio-ffmpeg.")
                 return
+        
+        print(f"[Visualizer] Using ffmpeg binary: {ffmpeg_cmd}")
+
         if midi_file is None:
             print("[Visualizer] Error: Video export requires a MIDI file input (offline rendering).")
             return
         
         # Use dummy driver for offline rendering to avoid window creation
         os.environ["SDL_VIDEODRIVER"] = "dummy"
+        # Also set audio driver to dummy to avoid ALSA/soundcard errors in Docker
+        os.environ["SDL_AUDIODRIVER"] = "dummy"
 
     pygame.init()
     screen = pygame.display.set_mode((SCREEN_W, SCREEN_H))

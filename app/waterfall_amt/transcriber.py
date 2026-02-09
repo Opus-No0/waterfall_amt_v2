@@ -36,11 +36,15 @@ if str(_VENDOR_PATH) not in sys.path:
     sys.path.insert(0, str(_VENDOR_PATH))
 
 
-ZENODO_URL = (
-    "https://zenodo.org/record/4034264/files/"
-    "CRNN_note_F1%3D0.9677_pedal_F1%3D0.9186.pth?download=1"
-)
-# The Zenodo page lists this MD5 for the file (good integrity check).
+# Default to HF Mirror for speed in CN, fallback to original HF then Zenodo
+MODEL_URLS = [
+    # HF Mirror (Fastest for CN)
+    "https://hf-mirror.com/spaces/nnethery/ByteDance-Piano-Transcription/resolve/main/CRNN_note_F1=0.9677_pedal_F1=0.9186.pth",
+    # HF Original
+    "https://huggingface.co/spaces/nnethery/ByteDance-Piano-Transcription/resolve/main/CRNN_note_F1=0.9677_pedal_F1=0.9186.pth",
+    # Zenodo (Original, Slow)
+    "https://zenodo.org/record/4034264/files/CRNN_note_F1%3D0.9677_pedal_F1%3D0.9186.pth?download=1"
+]
 ZENODO_MD5 = "22b961b77c1878239fec963362097045"
 
 # Upstream inference.py considers file valid if size >= 1.6e8 bytes.
@@ -68,22 +72,26 @@ def _md5_of_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
     return h.hexdigest()
 
 
+from typing import Optional, Tuple, Union, Callable
+
 def download_checkpoint(
     checkpoint_path: Union[str, Path],
-    url: str = ZENODO_URL,
+    url: Union[str, List[str], None] = None,
     min_bytes: int = MIN_CHECKPOINT_BYTES,
     md5: Optional[str] = ZENODO_MD5,
     force: bool = False,
+    progress_callback: Optional[Callable[[int, int], None]] = None,
 ) -> Path:
     """Download the pretrained checkpoint if missing.
 
     Args:
         checkpoint_path: where to save the checkpoint.
-        url: download URL.
+        url: download URL or list of URLs to try. If None, uses MODEL_URLS.
         min_bytes: minimal byte size to consider the download valid.
         md5: expected md5 hash; if provided, we verify after download.
         force: re-download even if file already exists.
-
+        progress_callback: function(downloaded_bytes, total_bytes) -> None
+    
     Returns:
         Path to the checkpoint.
     """
@@ -109,31 +117,87 @@ def download_checkpoint(
             else:
                 return checkpoint_path
 
-    tmp_path = checkpoint_path.with_suffix(checkpoint_path.suffix + ".part")
-    if tmp_path.exists():
-        try:
-            tmp_path.unlink()
-        except Exception:
-            pass
+    # Determine URLs to try
+    if url is None:
+        target_urls = MODEL_URLS
+    elif isinstance(url, str):
+        target_urls = [url]
+    else:
+        target_urls = url
 
-    print("[Model] Downloading pretrained weights (~165MB)...")
+    last_error = None
+    
+    for i, current_url in enumerate(target_urls):
+        try:
+            return _download_from_url(
+                current_url, checkpoint_path, min_bytes, md5, progress_callback
+            )
+        except Exception as e:
+            last_error = e
+            print(f"[Model] Download failed from {current_url}: {e}")
+            if i < len(target_urls) - 1:
+                print(f"[Model] Trying next mirror...")
+                # Optional: slight delay before retry
+                time.sleep(1)
+            else:
+                print(f"[Model] All mirrors failed.")
+
+    if last_error:
+        raise last_error
+    return checkpoint_path
+
+
+def _download_from_url(
+    url: str,
+    checkpoint_path: Path,
+    min_bytes: int,
+    md5: Optional[str],
+    progress_callback: Optional[Callable[[int, int], None]]
+) -> Path:
+    tmp_path = checkpoint_path.with_suffix(checkpoint_path.suffix + ".part")
+    
+    # Resume support logic
+    resume_header = {}
+    file_mode = "wb"
+    downloaded = 0
+    
+    if tmp_path.exists():
+        # Check if we can resume
+        existing_size = tmp_path.stat().st_size
+        if existing_size > 0:
+            print(f"[Model] Found partial download ({existing_size/1e6:.1f}MB). Attempting resume...")
+            resume_header["Range"] = f"bytes={existing_size}-"
+            file_mode = "ab"
+            downloaded = existing_size
+
+    print(f"[Model] Downloading pretrained weights (~165MB)...")
     print(f"[Model] From: {url}")
     print(f"[Model] To:   {checkpoint_path}")
 
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "Mozilla/5.0 (Waterfall-AMT/2.0)"
+            "User-Agent": "Mozilla/5.0 (Waterfall-AMT/2.0)",
+            **resume_header
         },
     )
 
     start = time.time()
     try:
-        with urllib.request.urlopen(req) as resp, tmp_path.open("wb") as f:
+        with urllib.request.urlopen(req) as resp, tmp_path.open(file_mode) as f:
             total = resp.headers.get("Content-Length")
-            total_i = int(total) if total is not None else None
-            downloaded = 0
+            # If Content-Range is present, Content-Length is the chunk size, not total
+            content_range = resp.headers.get("Content-Range")
+            
+            if content_range:
+                # Content-Range: bytes 100-200/1000
+                total_size_str = content_range.split('/')[-1]
+                total_i = int(total_size_str) if total_size_str.isdigit() else None
+            else:
+                total_i = int(total) + downloaded if total is not None else None
+                
             last_print = 0.0
+            
             while True:
                 chunk = resp.read(1024 * 1024)  # 1MB
                 if not chunk:
@@ -142,24 +206,38 @@ def download_checkpoint(
                 downloaded += len(chunk)
 
                 now = time.time()
+                # Report progress every 0.5s
                 if now - last_print >= 0.5:
                     last_print = now
                     if total_i:
                         pct = downloaded / total_i * 100
                         print(f"[Model] {downloaded/1e6:.1f}MB / {total_i/1e6:.1f}MB ({pct:.1f}%)")
+                        if progress_callback:
+                            progress_callback(downloaded, total_i)
                     else:
                         print(f"[Model] {downloaded/1e6:.1f}MB")
+                        if progress_callback:
+                            progress_callback(downloaded, -1)
+            
+            # Final progress update
+            if progress_callback:
+                progress_callback(downloaded, total_i if total_i else -1)
 
         tmp_path.replace(checkpoint_path)
 
+    except urllib.error.HTTPError as e:
+        # If range request fails (e.g. 416 Range Not Satisfiable), retry without range
+        if e.code == 416 and "Range" in resume_header:
+             print("[Model] Resume failed (416). Retrying from scratch...")
+             if tmp_path.exists():
+                 tmp_path.unlink()
+             # Recursive call to self (the inner helper)
+             return _download_from_url(url, checkpoint_path, min_bytes, md5, progress_callback)
+        raise e
+
     except Exception as e:
-        raise RuntimeError(
-            "Failed to download the pretrained model weights.\n"
-            "If you're offline or behind a proxy, you can manually download the file from Zenodo:\n"
-            "  - record: 4034264\n"
-            "  - filename: CRNN_note_F1=0.9677_pedal_F1=0.9186.pth\n"
-            "Then place it at the checkpoint_path shown above.\n"
-        ) from e
+        # Let the outer loop handle generic errors (try next mirror)
+        raise e
 
     size = checkpoint_path.stat().st_size
     elapsed = time.time() - start
@@ -404,9 +482,13 @@ def transcribe_audio_to_midi(
     try:
         from piano_transcription_inference import PianoTranscription, sample_rate  # type: ignore
     except Exception as e:
+        # Print the full traceback for debugging
+        import traceback
+        traceback.print_exc()
         raise ImportError(
-            "Cannot import piano_transcription_inference.\n"
-            "Make sure you've installed requirements: pip install -r requirements.txt"
+            f"Cannot import piano_transcription_inference. Error: {e}\n"
+            "Make sure you've installed requirements: pip install -r requirements.txt\n"
+            "If using a virtual env, ensure it's activated."
         ) from e
 
     # Some users prefer keeping weights inside the project instead of HOME.
