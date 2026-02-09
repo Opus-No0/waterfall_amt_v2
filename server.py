@@ -199,6 +199,41 @@ async def get_task_status(task_id: str):
         return task_progress[task_id]
     return {"status": "unknown", "current": 0, "total": 0, "percent": 0}
 
+async def process_transcription_task(
+    process_executor,
+    task_func,
+    task_progress,
+    progress_key,
+    timestamp,
+    is_midi_input=False
+):
+    try:
+        loop = asyncio.get_running_loop()
+        # This awaits the process pool execution
+        await loop.run_in_executor(process_executor, task_func)
+        
+        # Update progress with success and URLs
+        if task_progress is not None:
+            task_progress[progress_key] = {
+                "current": 100, 
+                "total": 100, 
+                "percent": 100, 
+                "status": "completed",
+                "midi_url": f"/download/{timestamp}/transcribed.mid",
+                "json_url": f"/download/{timestamp}/transcribed.mid.json" if not is_midi_input else None,
+                "is_midi_input": is_midi_input
+            }
+            
+    except Exception as e:
+        import traceback
+        traceback_str = traceback.format_exc()
+        print(f"Task failed: {traceback_str}")
+        if task_progress is not None:
+             task_progress[progress_key] = {
+                 "status": "error",
+                 "message": str(e)
+             }
+
 @app.post("/upload")
 async def upload_audio(
     file: UploadFile = File(...),
@@ -267,9 +302,6 @@ async def upload_audio(
             # 音频转录
             print(f"[Server] Transcribing with: onset={onset_threshold}, frame={frame_threshold}, min_dur={min_note_duration}, harm_filt={enable_harmonic_filter}, no_pedal={remove_pedal}")
             
-            # Use run_in_executor to offload blocking task
-            loop = asyncio.get_running_loop()
-            
             # Create a partial function with all arguments
             task_func = functools.partial(
                 transcribe_audio_to_midi,
@@ -286,20 +318,23 @@ async def upload_audio(
                 progress_callback=functools.partial(update_progress_proxy, task_progress, progress_key)
             )
             
-            print(f"[Server] Submitting task to executor...")
-            # If executor is busy (max_workers reached), this await will naturally wait (queue)
-            await loop.run_in_executor(process_executor, task_func)
+            print(f"[Server] Submitting task to background...")
             
-            # Mark progress as done
-            if task_progress is not None:
-                task_progress[progress_key] = {"current": 100, "total": 100, "percent": 100, "status": "completed"}
+            # Fire and forget (in background)
+            asyncio.create_task(process_transcription_task(
+                process_executor,
+                task_func,
+                task_progress,
+                progress_key,
+                timestamp,
+                is_midi_input=False
+            ))
 
             return {
-                "status": "success", 
-                "message": "Transcription complete",
-                "midi_url": f"/download/{timestamp}/transcribed.mid",
-                "json_url": f"/download/{timestamp}/transcribed.mid.json",
-                "is_midi_input": False
+                "status": "queued", 
+                "message": "Transcription started",
+                "upload_id": upload_id,
+                "timestamp": timestamp
             }
         
     except Exception as e:

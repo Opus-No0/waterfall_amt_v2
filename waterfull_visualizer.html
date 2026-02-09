@@ -910,11 +910,48 @@
             formData.append('enable_harmonic_filter', document.getElementById('harm-filt').checked);
             formData.append('remove_pedal', document.getElementById('no-pedal').checked);
 
+            const onComplete = (data) => {
+                 stopLoadingText("Analysis Complete!");
+                 
+                 // Parse URL to get timestamp
+                 // url format: /download/{timestamp}/transcribed.mid
+                 const parts = data.midi_url.split('/');
+                 currentTimestamp = parts[2];
+                 currentAudioFilename = file.name;
+                 if (data.is_midi_input) currentAudioFilename = "input.mid"; // Special handling for MIDI
+                 
+                 // Show Step 2 with animation
+                 setTimeout(() => {
+                     step2.style.display = 'block';
+                     // Trigger reflow
+                     void step2.offsetWidth;
+                     step2.style.opacity = '1';
+                     step2.style.transform = 'translateY(0)';
+                     
+                     // Scroll to step 2
+                     step2.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                 }, 500);
+            };
+
             // Start polling progress
             progressPollInterval = setInterval(async () => {
                 try {
                     const res = await fetch(`/task-status/${uploadId}`);
                     const statusData = await res.json();
+                    
+                    if (statusData.status === 'completed') {
+                        clearInterval(progressPollInterval);
+                        progressFill.style.width = '100%';
+                        onComplete(statusData);
+                        return;
+                    }
+
+                    if (statusData.status === 'error') {
+                        clearInterval(progressPollInterval);
+                        stopLoadingText("Error: " + (statusData.message || "Unknown error"));
+                        progressBar.style.backgroundColor = '#ff4b4b';
+                        return;
+                    }
                     
                     if (statusData.status !== 'unknown') {
                         if (statusData.total > 0) {
@@ -943,34 +980,19 @@
                     body: formData
                 });
                 
-                clearInterval(progressPollInterval);
-                progressFill.style.width = '100%';
-                
                 const data = await response.json();
                 
                 if (data.status === 'success') {
-                    stopLoadingText("Analysis Complete!");
-                    
-                    // Parse URL to get timestamp
-                    // url format: /download/{timestamp}/transcribed.mid
-                    const parts = data.midi_url.split('/');
-                    currentTimestamp = parts[2];
-                    currentAudioFilename = file.name;
-                    if (data.is_midi_input) currentAudioFilename = "input.mid"; // Special handling for MIDI
-                    
-                    // Show Step 2 with animation
-                    setTimeout(() => {
-                        step2.style.display = 'block';
-                        // Trigger reflow
-                        void step2.offsetWidth;
-                        step2.style.opacity = '1';
-                        step2.style.transform = 'translateY(0)';
-                        
-                        // Scroll to step 2
-                        step2.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }, 500);
-                    
+                    // Instant success (e.g. MIDI input)
+                    clearInterval(progressPollInterval);
+                    progressFill.style.width = '100%';
+                    onComplete(data);
+                } else if (data.status === 'queued') {
+                    // Task started, continue polling
+                    console.log("Upload queued, waiting for completion...");
                 } else {
+                    // Error
+                    clearInterval(progressPollInterval);
                     stopLoadingText("Error: " + data.message);
                     progressBar.style.backgroundColor = '#ff4b4b';
                 }
@@ -978,6 +1000,7 @@
             } catch (err) {
                 stopLoadingText("Upload Failed");
                 console.error(err);
+                clearInterval(progressPollInterval);
             }
         }
 
