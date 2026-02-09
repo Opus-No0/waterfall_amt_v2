@@ -191,6 +191,53 @@
             text-align: center;
         }
 
+        /* Model Init Overlay */
+        .model-init-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            backdrop-filter: blur(5px);
+        }
+
+        .model-loader {
+            width: 300px;
+            margin-bottom: 20px;
+        }
+
+        .loader-bar-bg {
+            width: 100%;
+            height: 10px;
+            background: #333;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+
+        .loader-bar-fill {
+            height: 100%;
+            background: var(--primary-color);
+            width: 0%;
+            transition: width 0.3s;
+        }
+
+        .model-status-text {
+            font-size: 1.2em;
+            margin-bottom: 10px;
+        }
+        
+        .model-detail-text {
+            font-size: 0.9em;
+            color: var(--text-secondary);
+        }
+
         .status-text { margin-bottom: 10px; color: var(--text-secondary); min-height: 24px; }
 
         .progress-bar {
@@ -235,6 +282,17 @@
         <h1>Waterfall AMT</h1>
         <p class="subtitle">AI 音频转 MIDI 钢琴瀑布流生成器</p>
     </header>
+
+    <!-- Model Initialization Overlay -->
+    <div id="modelOverlay" class="model-init-overlay">
+        <div class="model-status-text">正在初始化 AI 模型...</div>
+        <div class="model-loader">
+            <div class="loader-bar-bg">
+                <div id="modelLoaderFill" class="loader-bar-fill"></div>
+            </div>
+        </div>
+        <div id="modelDetailText" class="model-detail-text">连接服务器中...</div>
+    </div>
 
     <div class="container">
         
@@ -346,6 +404,52 @@
         const videoContainer = document.getElementById('videoContainer');
         const resultVideo = document.getElementById('resultVideo');
         const downloadLink = document.getElementById('downloadLink');
+
+        // Model Status Elements
+        const modelOverlay = document.getElementById('modelOverlay');
+        const modelLoaderFill = document.getElementById('modelLoaderFill');
+        const modelDetailText = document.getElementById('modelDetailText');
+
+        // Model Status Polling
+        let modelPollInterval = null;
+
+        function checkModelStatus() {
+            fetch('/model-status')
+                .then(res => res.json())
+                .then(data => {
+                    if (data.status === 'ready') {
+                        // Model ready
+                        clearInterval(modelPollInterval);
+                        modelOverlay.style.opacity = '0';
+                        setTimeout(() => {
+                            modelOverlay.style.display = 'none';
+                        }, 500);
+                    } else if (data.status === 'downloading') {
+                        // Downloading
+                        const pct = data.total > 0 ? (data.progress / data.total * 100).toFixed(1) : 0;
+                        modelLoaderFill.style.width = `${pct}%`;
+                        const mb = (data.progress / 1000000).toFixed(1);
+                        const totalMb = (data.total / 1000000).toFixed(1);
+                        modelDetailText.textContent = `下载模型权重中: ${mb}MB / ${totalMb}MB (${pct}%)`;
+                    } else if (data.status === 'error') {
+                        // Error
+                        modelLoaderFill.style.backgroundColor = '#cf6679';
+                        modelDetailText.textContent = `错误: ${data.error}`;
+                        // Keep polling? Maybe stop and show retry button? 
+                        // For now keep polling in case server retries or user refreshes
+                    } else {
+                        // Init
+                        modelDetailText.textContent = '准备下载模型...';
+                    }
+                })
+                .catch(err => {
+                    modelDetailText.textContent = '连接服务器失败，重试中...';
+                });
+        }
+
+        // Start polling immediately
+        modelPollInterval = setInterval(checkModelStatus, 1000);
+        checkModelStatus(); // Initial check
 
         // Tab switching
         window.switchTab = (tabName) => {

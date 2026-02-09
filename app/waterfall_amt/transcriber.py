@@ -59,12 +59,15 @@ def _md5_of_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
     return h.hexdigest()
 
 
+from typing import Optional, Tuple, Union, Callable
+
 def download_checkpoint(
     checkpoint_path: Union[str, Path],
     url: str = ZENODO_URL,
     min_bytes: int = MIN_CHECKPOINT_BYTES,
     md5: Optional[str] = ZENODO_MD5,
     force: bool = False,
+    progress_callback: Optional[Callable[[int, int], None]] = None,
 ) -> Path:
     """Download the pretrained checkpoint if missing.
 
@@ -74,7 +77,8 @@ def download_checkpoint(
         min_bytes: minimal byte size to consider the download valid.
         md5: expected md5 hash; if provided, we verify after download.
         force: re-download even if file already exists.
-
+        progress_callback: function(downloaded_bytes, total_bytes) -> None
+    
     Returns:
         Path to the checkpoint.
     """
@@ -101,11 +105,20 @@ def download_checkpoint(
                 return checkpoint_path
 
     tmp_path = checkpoint_path.with_suffix(checkpoint_path.suffix + ".part")
+    
+    # Resume support logic
+    resume_header = {}
+    file_mode = "wb"
+    downloaded = 0
+    
     if tmp_path.exists():
-        try:
-            tmp_path.unlink()
-        except Exception:
-            pass
+        # Check if we can resume
+        existing_size = tmp_path.stat().st_size
+        if existing_size > 0:
+            print(f"[Model] Found partial download ({existing_size/1e6:.1f}MB). Attempting resume...")
+            resume_header["Range"] = f"bytes={existing_size}-"
+            file_mode = "ab"
+            downloaded = existing_size
 
     print("[Model] Downloading pretrained weights (~165MB)...")
     print(f"[Model] From: {url}")
@@ -114,17 +127,27 @@ def download_checkpoint(
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "Mozilla/5.0 (Waterfall-AMT/2.0)"
+            "User-Agent": "Mozilla/5.0 (Waterfall-AMT/2.0)",
+            **resume_header
         },
     )
 
     start = time.time()
     try:
-        with urllib.request.urlopen(req) as resp, tmp_path.open("wb") as f:
+        with urllib.request.urlopen(req) as resp, tmp_path.open(file_mode) as f:
             total = resp.headers.get("Content-Length")
-            total_i = int(total) if total is not None else None
-            downloaded = 0
+            # If Content-Range is present, Content-Length is the chunk size, not total
+            content_range = resp.headers.get("Content-Range")
+            
+            if content_range:
+                # Content-Range: bytes 100-200/1000
+                total_size_str = content_range.split('/')[-1]
+                total_i = int(total_size_str) if total_size_str.isdigit() else None
+            else:
+                total_i = int(total) + downloaded if total is not None else None
+                
             last_print = 0.0
+            
             while True:
                 chunk = resp.read(1024 * 1024)  # 1MB
                 if not chunk:
@@ -133,15 +156,33 @@ def download_checkpoint(
                 downloaded += len(chunk)
 
                 now = time.time()
+                # Report progress every 0.5s
                 if now - last_print >= 0.5:
                     last_print = now
                     if total_i:
                         pct = downloaded / total_i * 100
                         print(f"[Model] {downloaded/1e6:.1f}MB / {total_i/1e6:.1f}MB ({pct:.1f}%)")
+                        if progress_callback:
+                            progress_callback(downloaded, total_i)
                     else:
                         print(f"[Model] {downloaded/1e6:.1f}MB")
+                        if progress_callback:
+                            progress_callback(downloaded, -1)
+            
+            # Final progress update
+            if progress_callback:
+                progress_callback(downloaded, total_i if total_i else -1)
 
         tmp_path.replace(checkpoint_path)
+
+    except urllib.error.HTTPError as e:
+        # If range request fails (e.g. 416 Range Not Satisfiable), retry without range
+        if e.code == 416 and "Range" in resume_header:
+             print("[Model] Resume failed (416). Retrying from scratch...")
+             if tmp_path.exists():
+                 tmp_path.unlink()
+             return download_checkpoint(checkpoint_path, url, min_bytes, md5, force, progress_callback)
+        raise e
 
     except Exception as e:
         raise RuntimeError(
