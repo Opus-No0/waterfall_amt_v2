@@ -44,11 +44,15 @@ def forward(model, x, batch_size):
     
     pointer = 0
     total_segments = int(np.ceil(len(x) / batch_size))
+    t_start = time.time()
+    seg_idx = 0
     
     while True:
-        print('Segment {} / {}'.format(pointer, total_segments))
         if pointer >= len(x):
             break
+
+        seg_idx += 1
+        seg_t0 = time.time()
 
         batch_waveform = move_data_to_device(x[pointer : pointer + batch_size], device)
         pointer += batch_size
@@ -56,6 +60,12 @@ def forward(model, x, batch_size):
         with torch.no_grad():
             model.eval()
             batch_output_dict = model(batch_waveform)
+
+        seg_elapsed = time.time() - seg_t0
+        total_elapsed = time.time() - t_start
+        print('[Segment {}/{}] done in {:.2f}s  (total elapsed {:.1f}s, {:.0f}%)'.format(
+            seg_idx, total_segments, seg_elapsed, total_elapsed,
+            seg_idx / total_segments * 100), flush=True)
 
         for key in batch_output_dict.keys():
             append_to_dict(output_dict, key, batch_output_dict[key].data.cpu().numpy())
